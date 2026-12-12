@@ -89,7 +89,6 @@ table.sheet td.fe{color:var(--danger);font-weight:700}
 <script src="assets/nora-ai.js"></script>
 <link rel="icon" type="image/svg+xml" href="/assets/site-mark.svg"><link rel="manifest" href="/manifest.webmanifest"><style>.topbar-brand{display:none;width:28px;height:28px;flex:0 0 auto;color:var(--accent)}@media(max-width:860px){.topbar-brand{display:block}}</style></head>
 <body>
-<div id="neurons-usage" aria-live="polite"></div>
 <div class="app" id="app">
 <nav class="rail" aria-label="Modüller">
 <svg class="brand" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="12" stroke="currentColor" stroke-width="3"/><path d="M14 33l4-11 8 8 8-16" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34" cy="14" r="3" fill="currentColor"/></svg>
@@ -1121,6 +1120,5 @@ cbBuild();
 show((location.hash||'').slice(1)||'prompt');setPill();initAI();if(document.readyState==='complete')setTimeout(setPill,0);else window.addEventListener('load',()=>setTimeout(setPill,0),{once:true});
 </script>
 
-<script src="./assets/auth.js" defer></script>
-<script src="./assets/neurons-usage.js" defer></script>
+<script src="./assets/auth.js?v=preview-auth-off-20261212" defer></script>
 </body></html>

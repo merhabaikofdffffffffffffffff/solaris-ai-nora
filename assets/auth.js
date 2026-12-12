@@ -1,4 +1,7 @@
 (() => {
+  // The temporary Manus preview has no account backend; keep authentication enabled elsewhere.
+  if (location.hostname.endsWith('.us5.manus.computer')) return;
+
   const style = document.createElement('style');
   style.textContent = `
     #solaris-auth{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;padding:20px;background:rgba(8,16,32,.56);backdrop-filter:blur(6px)}
