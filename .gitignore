@@ -1,0 +1,27 @@
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local secrets
+.env*
+.dev.vars*
+*.key
+keys.json
+
+# Cloudflare local state and generated static output
+.wrangler/
+/public/
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node
+node_modules/
+
+# Logs
+*.log

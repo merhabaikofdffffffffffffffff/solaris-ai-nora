@@ -1,0 +1,22 @@
+{
+  "name": "puter-ai-chat-static",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.js",
+    "build:sheet": "esbuild assets/fortune-sheet-app.jsx --bundle --minify --format=iife --target=es2020 --outfile=assets/fortune-sheet-app.js",
+    "build:cloudflare": "node scripts/prepare-cloudflare.mjs",
+    "dev:cloudflare": "npm run build:cloudflare && wrangler dev",
+    "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy"
+  },
+  "dependencies": {
+    "@corbe30/fortune-excel": "2.3.5",
+    "@fortune-sheet/react": "1.0.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "wrangler": "^4.170.0"
+  }
+}

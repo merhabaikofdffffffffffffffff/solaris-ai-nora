@@ -1,0 +1,17 @@
+{
+  "name": "AI Atölyesi",
+  "short_name": "AI Atölyesi",
+  "description": "Yerel WebLLM destekli çalışma alanı",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0a0a1a",
+  "theme_color": "#0a0a1a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "assets/site-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

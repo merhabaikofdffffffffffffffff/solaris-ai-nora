@@ -1,0 +1,1189 @@
+<!doctype html><html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Tablo – Elektronik Tablo</title><style>:root{box-sizing:border-box;color-scheme:light}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}html,body,#root{height:100%;margin:0}
+body{font:12px "Segoe UI",system-ui,-apple-system,sans-serif;color:#242424;background:#fff}
+.app{display:flex;flex-direction:column;height:100%;background:#fff}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid #0f6cbd;outline-offset:-2px}
+.title{display:flex;align-items:center;gap:8px;background:#107C41;color:#fff;height:34px;padding:0 10px;overflow-x:auto;white-space:nowrap;flex:none}
+.logo{display:grid;place-items:center;width:22px;height:22px;background:#fff;color:#107C41;border-radius:3px;font-size:15px}
+.fname{background:transparent;border:1px solid transparent;color:#fff;font-size:13px;font-weight:600;width:150px;padding:2px 6px;border-radius:3px}.fname:hover,.fname:focus{background:rgba(255,255,255,.15)}
+.sv{font-size:12px;opacity:.9}.sp{flex:1}
+.title button{background:transparent;color:#fff;border:1px solid transparent;border-radius:3px;padding:3px 10px}.title button:hover{background:rgba(255,255,255,.2)}
+.ribbon{background:#fff;border-bottom:1px solid #d1d1d1;flex:none}
+.tabs{display:flex;overflow-x:auto;background:#f3f3f3;padding:0 6px}
+.tabs button{border:0;background:none;padding:7px 14px 4px;white-space:nowrap;border-bottom:3px solid transparent;font-size:13px;color:#333}.tabs button:hover{background:#e6e6e6}
+.tabs button.on{background:#fff;color:#107C41;font-weight:600;border-bottom-color:#107C41}
+.panel{display:flex;overflow-x:auto;padding:6px 4px 2px;height:92px;background:#fff}
+.g{display:flex;flex-direction:column;padding:0 8px;border-right:1px solid #e1e1e1;flex:none}.gi{flex:1;display:flex;gap:4px;align-items:flex-start}
+.gn{font-size:11px;color:#616161;text-align:center;padding-top:2px;white-space:nowrap}
+.gc{display:flex;flex-direction:column;gap:2px}.rw{display:flex;align-items:center;gap:1px}
+.b{border:1px solid transparent;background:none;border-radius:3px;height:24px;min-width:24px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;position:relative}
+.b:hover{background:#e8e8e8;border-color:#d1d1d1}.b.on{background:#cfe4d8;border-color:#107C41}
+.big{flex-direction:column;height:64px;min-width:54px;justify-content:flex-start;padding:3px 6px;gap:0}.big .ic{font-size:24px;line-height:34px}
+.cb{flex-direction:column;gap:0;justify-content:center}.cb .gl{line-height:15px;font-weight:600}.cb .bar{display:block;height:4px;width:16px}.cb input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+select{height:24px;border:1px solid #c8c8c8;border-radius:3px;background:#fff;padding:0 2px}.soon{color:#888;font-style:italic;padding:3px 6px}
+.fbar{display:flex;align-items:center;background:#fff;border-bottom:1px solid #d1d1d1;height:26px;flex:none}
+.namebox{width:88px;height:100%;border:0;border-right:1px solid #d1d1d1;padding:0 8px;background:#fff}
+.fbtn{display:flex;padding:0 4px;gap:2px}.fbtn button{border:0;background:none;width:22px;height:22px;color:#aaa;border-radius:3px}.fbtn button:not(:disabled){color:#333}.fbtn button:not(:disabled):hover{background:#e6e6e6}
+.fx{font:italic 14px Georgia,serif;color:#107C41;padding:0 8px;border-left:1px solid #d1d1d1;height:100%;display:flex;align-items:center}
+.fin{flex:1;height:100%;border:0;padding:0 6px;min-width:0;font-size:13px}
+.gridwrap{flex:1;overflow:auto;background:#fff;outline:none}
+table{border-collapse:collapse;table-layout:fixed;user-select:none;font:14px Calibri,Carlito,"Segoe UI",sans-serif}
+td{border:1px solid #e1e1e1;padding:0 3px;height:inherit;position:relative;cursor:cell;overflow:visible}table.nogrid td{border-color:transparent}
+.cv{overflow:hidden;white-space:nowrap;text-overflow:clip;line-height:1.25}
+th{background:#f3f3f3;border:1px solid #d1d1d1;font:400 13px "Segoe UI",sans-serif;color:#444;text-align:center;position:sticky;z-index:2;cursor:pointer;overflow:hidden;white-space:nowrap}
+thead th{top:0;height:20px}tbody th{left:0}.corner{left:0;z-index:3}
+th.hl{background:#d3e5da;color:#145a32;font-weight:600}.ch.hl{border-bottom:2px solid #107C41}.rh.hl{border-right:2px solid #107C41}
+td.act{outline:2px solid #107C41;outline-offset:-1px;z-index:1}
+.ed{position:absolute;inset:0;width:100%;height:100%;min-width:90px;border:2px solid #107C41;padding:0 3px;background:#fff;font:inherit;outline:none;z-index:4}
+.sheets{display:flex;align-items:flex-end;gap:2px;background:#f3f3f3;border-top:1px solid #d1d1d1;padding:0 6px;height:30px;overflow-x:auto;flex:none}.stabs{display:flex}
+.stabs button{border:0;border-right:1px solid #d1d1d1;background:transparent;padding:6px 14px 4px;white-space:nowrap;border-bottom:3px solid transparent}.stabs button:hover{background:#e6e6e6}
+.stabs .on{background:#fff;color:#107C41;font-weight:600;border-bottom-color:#107C41}
+.sheets>button{border:0;background:none;padding:6px 8px;white-space:nowrap;color:#444;font-size:12px}.sheets>button:hover{background:#e6e6e6}
+.status{display:flex;align-items:center;gap:16px;background:#f3f3f3;border-top:1px solid #d1d1d1;padding:2px 10px;font-size:12px;color:#333;flex:none}.zr{width:110px;accent-color:#107C41}
+.toast{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);background:#323232;color:#fff;padding:8px 16px;border-radius:4px;z-index:50;max-width:90vw}
+@media(max-width:700px){.fname{width:100px}.g{padding:0 4px}.zr{width:70px}}
+
+.title{height:28px;background:#107C41;gap:6px}.tt{flex:1;text-align:center;font-size:12px;white-space:nowrap}.tt .fname{width:120px;text-align:right;font-size:12px;font-weight:400;padding:1px 4px}
+.qa{font-size:15px;padding:0 8px!important;height:22px}
+.tabs{background:#107C41;padding:0 4px 0 0}.tabs button{color:#fff;font-size:12px;padding:6px 14px;border-bottom:0}.tabs button:hover{background:#2f8a58}
+.tabs button.on{background:#f3f3f3;color:#107C41;font-weight:400}
+.tabs button:first-child{background:#185c37;margin-right:4px;font-size:11px;padding:6px 20px;text-transform:uppercase}.tabs button:first-child:hover{background:#134a2d}.tabs button:first-child.on{background:#f3f3f3;color:#185c37}
+.ribbon{background:#f3f3f3;border-bottom:1px solid #d4d4d4}.panel{background:#f3f3f3;height:94px;padding:4px 2px 0}.g{border-right:1px solid #dadada}.gn{color:#555}
+.b:hover{background:#dcdcdc;border-color:#c8c8c8}.b.on{background:#c6c6c6;border-color:#8e8e8e}.big .ic{display:flex;align-items:center;height:34px}
+select{border-radius:0;border-color:#c6c6c6}
+td{border-color:#d4d4d4}th{background:#e6e6e6;border-color:#c6c6c6}th.hl{background:#d2d2d2;color:#107C41}
+.corner::after{content:"";position:absolute;right:3px;bottom:3px;border:6px solid transparent;border-right-color:#b4b4b4;border-bottom-color:#b4b4b4}
+.sheets{background:#e6e6e6;border-top:1px solid #c6c6c6}.stabs button{border-right:1px solid #c6c6c6}.stabs .on{background:#fff}
+
+.tt .fname{width:auto}.panel{height:100px}.b{height:26px;font-size:12.5px}.big{height:70px}.big .ic{color:#107C41;font-size:26px}.gn{font-size:11.5px}
+
+.zb{border:0;background:none;font-size:16px;width:22px;height:22px;line-height:1;color:#333}.zb:hover{background:#dcdcdc}
+th.hl{background:#CAEAD8;color:#0b5a2c}.ch.hl{border-bottom:2px solid #107C41}.rh.hl{border-right:2px solid #107C41}
+.tabs button:first-child{background:#185C37}.tabs button:first-child:hover{background:#134a2d}.tabs button:first-child.on{color:#185C37}
+
+.gridwrap{position:relative}.chart{position:absolute;background:#fff;border:1px solid #bbb;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:6;font:12px "Segoe UI",sans-serif}
+.chh{display:flex;justify-content:space-between;align-items:center;background:#107C41;color:#fff;padding:3px 6px;cursor:move;touch-action:none}.chh button{background:none;border:0;color:#fff;padding:2px 6px}.chh button:hover{background:rgba(255,255,255,.25)}
+
+.nt{position:absolute;top:0;right:0;border:5px solid transparent;border-top-color:#d00;border-right-color:#d00;z-index:1;pointer-events:none}
+@media print{.title,.tabs,.ribbon,.fbar,.sheets,.status,.toast{display:none!important}.app{display:block;height:auto}.gridwrap{overflow:visible}table{zoom:1!important;width:auto!important}th,td{position:static!important}.np{display:none}.chart{break-inside:avoid}}
+
+.mod{position:fixed;inset:0;background:rgba(0,0,0,.35);display:grid;place-items:center;z-index:100}.modc{background:#fff;border:1px solid #bbb;border-radius:6px;padding:16px;width:min(380px,92vw);box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.modc p{margin:0 0 10px;font-size:13px}.modc input{width:100%;border:1px solid #888;padding:6px 8px;font-size:13px}.mr{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.mr button{border:1px solid #bbb;background:#f3f3f3;padding:5px 16px}.mr .pri{background:#107C41;color:#fff;border-color:#107C41}
+
+table{font-size:14.67px}.ed{font-size:inherit}
+.rz{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:5}.rz:hover{background:rgba(16,124,65,.45)}
+.rzr{position:absolute;left:0;bottom:-3px;width:100%;height:7px;cursor:row-resize;z-index:5}.rzr:hover{background:rgba(16,124,65,.45)}
+th{overflow:visible}
+.cv{pointer-events:none}
+.rz{right:0;width:6px}.rzr{bottom:0;height:5px}
+.spc{border:0!important;padding:0!important;height:0}
+</style></head><body><div id="neurons-usage" aria-live="polite"></div><div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script><script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>"use strict";
+const { useState, useMemo, useEffect, useLayoutEffect, useRef } = React;
+const colName = n => { let s = ''; n++; while (n > 0) {
+    s = String.fromCharCode(65 + (n - 1) % 26) + s;
+    n = Math.floor((n - 1) / 26);
+} return s; };
+const colIdx = s => s.split('').reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
+const addr = (r, c) => colName(c) + (r + 1);
+// Güvenli formül çözümleyici (eval kullanılmaz): ayrıştırıcı + özyinelemeli değerlendirme
+function evalFormula(f, get) {
+    const re = /\s*(?:(\d+\.?\d*)|(\$?[A-Za-z]+\$?\d+(?::\$?[A-Za-z]+\$?\d+)?)(?![A-Za-z(])|([A-Za-z][A-Za-z0-9.]*)(?=\()|"([^"]*)"|(<=|>=|<>|[-+*\/^(),<>=&%]))/y;
+    const t = [];
+    while (re.lastIndex < f.length) {
+        if (!f.slice(re.lastIndex).trim())
+            break;
+        const m = re.exec(f);
+        if (!m)
+            throw '#NAME?';
+        t.push(m[1] !== undefined ? { n: +m[1] } : m[2] ? { r: m[2] } : m[3] ? { f: m[3].toUpperCase() } : m[4] !== undefined ? { s: m[4] } : { o: m[5] });
+    }
+    const cell = (r, c) => { const x = get(r, c); if (typeof x === 'string' && x[0] === '#')
+        throw x; return x; };
+    const pa = x => { const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec(x); return [+m[2] - 1, colIdx(m[1].toUpperCase())]; };
+    const ref = s => {
+        const [a, b] = s.split(':');
+        const [r1, c1] = pa(a);
+        if (!b)
+            return cell(r1, c1);
+        const [r2, c2] = pa(b);
+        const o = [];
+        for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++)
+            for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++)
+                o.push(cell(r, c));
+        return { a: o };
+    };
+    const num = v => { if (v === '' || v == null)
+        return 0; if (typeof v === 'boolean')
+        return +v; if (typeof v === 'object')
+        throw '#VALUE!'; const x = Number(v); if (Number.isNaN(x))
+        throw '#VALUE!'; return x; };
+    const call = (n, args) => {
+        const nums = () => args.flatMap(a => a && a.a ? a.a.filter(x => typeof x === 'number') : [num(a)]);
+        switch (n) {
+            case 'SUM': return nums().reduce((a, b) => a + b, 0);
+            case 'AVERAGE': {
+                const v = nums();
+                if (!v.length)
+                    throw '#DIV/0!';
+                return v.reduce((a, b) => a + b, 0) / v.length;
+            }
+            case 'MIN': {
+                const v = nums();
+                return v.length ? Math.min(...v) : 0;
+            }
+            case 'MAX': {
+                const v = nums();
+                return v.length ? Math.max(...v) : 0;
+            }
+            case 'COUNT': return nums().length;
+            case 'COUNTA': return args.flatMap(a => a && a.a ? a.a : [a]).filter(x => x !== '').length;
+            case 'IF': {
+                if (args.length < 2)
+                    throw '#VALUE!';
+                const c = args[0];
+                return (typeof c === 'string' ? c !== '' : !!c) ? args[1] : (args[2] ?? false);
+            }
+            case 'ROUND': {
+                const d = 10 ** (args[1] === undefined ? 0 : num(args[1]));
+                return Math.round(num(args[0]) * d) / d;
+            }
+            case 'ABS': return Math.abs(num(args[0]));
+            case 'TODAY': return Math.floor(Date.now() / 864e5) + 25569;
+            default: throw '#NAME?';
+        }
+    };
+    let p = 0;
+    const pk = () => t[p];
+    const isO = (...o) => pk() && pk().o && o.includes(pk().o);
+    const cmp = () => { let a = cat(); while (isO('=', '<>', '<', '>', '<=', '>=')) {
+        const o = t[p++].o, b = cat();
+        a = o === '=' ? a == b : o === '<>' ? a != b : o === '<' ? a < b : o === '>' ? a > b : o === '<=' ? a <= b : a >= b;
+    } return a; };
+    const cat = () => { let a = add(); while (isO('&')) {
+        p++;
+        a = '' + a + add();
+    } return a; };
+    const add = () => { let a = mul(); while (isO('+', '-')) {
+        const o = t[p++].o, b = mul();
+        a = o === '+' ? num(a) + num(b) : num(a) - num(b);
+    } return a; };
+    const mul = () => { let a = un(); while (isO('*', '/')) {
+        const o = t[p++].o, b = un();
+        if (o === '*')
+            a = num(a) * num(b);
+        else {
+            if (num(b) === 0)
+                throw '#DIV/0!';
+            a = num(a) / num(b);
+        }
+    } return a; };
+    const un = () => { if (isO('-')) {
+        p++;
+        return -num(un());
+    } if (isO('+')) {
+        p++;
+        return un();
+    } return pw(); };
+    const pw = () => { let a = pc(); while (isO('^')) {
+        p++;
+        a = num(a) ** num(un());
+    } return a; };
+    const pc = () => { let a = pr(); while (isO('%')) {
+        p++;
+        a = num(a) / 100;
+    } return a; };
+    const pr = () => {
+        const k = t[p++];
+        if (!k)
+            throw '#ERROR!';
+        if (k.n !== undefined)
+            return k.n;
+        if (k.s !== undefined)
+            return k.s;
+        if (k.r)
+            return ref(k.r);
+        if (k.f) {
+            p++;
+            const args = [];
+            if (!isO(')')) {
+                do {
+                    args.push(cmp());
+                } while (isO(',') && p++);
+            }
+            if (!isO(')'))
+                throw '#ERROR!';
+            p++;
+            return call(k.f, args);
+        }
+        if (k.o === '(') {
+            const v = cmp();
+            if (!isO(')'))
+                throw '#ERROR!';
+            p++;
+            return v;
+        }
+        throw '#ERROR!';
+    };
+    const v = cmp();
+    if (p < t.length)
+        throw '#ERROR!';
+    if (v && v.a)
+        throw '#VALUE!';
+    if (typeof v === 'number' && !isFinite(v))
+        throw '#NUM!';
+    return v;
+}
+const parseInput = t => { if (t[0] === '=')
+    return t; const n = t.replace(',', '.'); return t.trim() !== '' && !isNaN(Number(n)) ? Number(n) : t; };
+const fmtVal = (v, nf, today) => {
+    if (typeof v === 'boolean')
+        return v ? 'DOĞRU' : 'YANLIŞ';
+    if (typeof v !== 'number')
+        return String(v);
+    if (today && !nf)
+        nf = 'date';
+    switch (nf) {
+        case 'cur': return v.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' });
+        case 'pct': return (v * 100).toFixed(2) + '%';
+        case 'dec': return v.toFixed(2);
+        case 'date': return new Date(Math.round((v - 25569) * 864e5)).toLocaleDateString('tr-TR');
+        default: return String(+v.toPrecision(12));
+    }
+};
+function parseCSV(t) {
+    const l = t.split('\n')[0];
+    const d = (l.match(/;/g) || []).length > (l.match(/,/g) || []).length ? ';' : ',';
+    const rows = [];
+    let row = [], f = '', q = false;
+    for (let i = 0; i < t.length; i++) {
+        const ch = t[i];
+        if (q) {
+            if (ch === '"') {
+                if (t[i + 1] === '"') {
+                    f += '"';
+                    i++;
+                }
+                else
+                    q = false;
+            }
+            else
+                f += ch;
+        }
+        else if (ch === '"')
+            q = true;
+        else if (ch === d) {
+            row.push(f);
+            f = '';
+        }
+        else if (ch === '\n' || ch === '\r') {
+            if (ch === '\r' && t[i + 1] === '\n')
+                i++;
+            row.push(f);
+            rows.push(row);
+            row = [];
+            f = '';
+        }
+        else
+            f += ch;
+    }
+    if (f !== '' || row.length) {
+        row.push(f);
+        rows.push(row);
+    }
+    return rows;
+}
+const toCSV = rows => '\uFEFF' + rows.map(r => r.map(v => { const s = String(v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
+const COL = ['#107C41', '#4472C4', '#ED7D31', '#7F7F7F', '#FFC000'];
+function chartData(ch, get) {
+    const rows = [];
+    for (let r = ch.r1; r <= ch.r2; r++) {
+        const o = [];
+        for (let c = ch.c1; c <= ch.c2; c++)
+            o.push(get(r, c));
+        rows.push(o);
+    }
+    let hdr = null;
+    if (rows.length > 1 && rows[0].some(v => typeof v === 'string' && v !== '') && rows[0].every(v => typeof v !== 'number'))
+        hdr = rows.shift();
+    const cat = rows.length > 0 && rows[0].length > 1 && rows.some(r => typeof r[0] === 'string');
+    const cats = rows.map((r, i) => cat ? String(r[0]) : String(i + 1));
+    const sc = [];
+    for (let c = cat ? 1 : 0; c < (rows[0]?.length || 0); c++)
+        sc.push({ name: hdr && hdr[c] !== '' ? String(hdr[c]) : 'Seri ' + (sc.length + 1), v: rows.map(r => typeof r[c] === 'number' ? r[c] : 0) });
+    return { cats, sc };
+}
+const nf = v => Number.isInteger(v) ? String(v) : String(+v.toFixed(1));
+function Chart({ ch, get, onDrag, onType, onDel }) {
+    const { cats, sc } = chartData(ch, get), W = 440, H = 270, L = 46, T = 34, B = 40, Rr = 12, pw = W - L - Rr, ph = H - T - B, all = sc.flatMap(s => s.v);
+    const mx = Math.max(1, ...all), mn = Math.min(0, ...all), y = v => T + ph - (v - mn) / ((mx - mn) || 1) * ph, n = cats.length || 1, gw = pw / n, bw = gw * .7 / Math.max(1, sc.length);
+    return React.createElement("div", { className: "chart", style: { left: ch.x, top: ch.y, width: W }, onKeyDown: e => e.stopPropagation() },
+        React.createElement("div", { className: "chh", onPointerDown: e => onDrag(e, ch) },
+            React.createElement("span", null,
+                ch.type === 'bar' ? 'Sütun' : 'Çizgi',
+                " grafi\u011Fi \u00B7 ",
+                addr(ch.r1, ch.c1),
+                ":",
+                addr(ch.r2, ch.c2)),
+            React.createElement("span", null,
+                React.createElement("button", { title: "Grafik t\u00FCr\u00FCn\u00FC de\u011Fi\u015Ftir", "aria-label": "Grafik t\u00FCr\u00FCn\u00FC de\u011Fi\u015Ftir", onPointerDown: e => e.stopPropagation(), onClick: () => onType(ch) }, "\u21C4"),
+                React.createElement("button", { title: "Grafi\u011Fi sil", "aria-label": "Grafi\u011Fi sil", onPointerDown: e => e.stopPropagation(), onClick: () => onDel(ch) }, "\u2715"))),
+        sc.length ? React.createElement("svg", { width: W, height: H, role: "img", "aria-label": "Grafik" },
+            [0, .25, .5, .75, 1].map(t => { const v = mn + (mx - mn) * t; return React.createElement("g", { key: t },
+                React.createElement("line", { x1: L, x2: W - Rr, y1: y(v), y2: y(v), stroke: "#e1e1e1" }),
+                React.createElement("text", { x: L - 6, y: y(v) + 4, fontSize: "11", textAnchor: "end", fill: "#666" }, nf(v))); }),
+            React.createElement("line", { x1: L, x2: W - Rr, y1: y(0), y2: y(0), stroke: "#999" }),
+            ch.type === 'bar' ? sc.map((s, j) => s.v.map((v, i) => React.createElement("rect", { key: j + '-' + i, x: L + i * gw + gw * .15 + j * bw, y: Math.min(y(v), y(0)), width: bw, height: Math.abs(y(v) - y(0)), fill: COL[j % 5] },
+                React.createElement("title", null,
+                    s.name,
+                    ": ",
+                    nf(v)))))
+                : sc.map((s, j) => React.createElement("g", { key: j },
+                    React.createElement("polyline", { fill: "none", stroke: COL[j % 5], strokeWidth: "2.5", points: s.v.map((v, i) => `${L + i * gw + gw / 2},${y(v)}`).join(' ') }),
+                    s.v.map((v, i) => React.createElement("circle", { key: i, cx: L + i * gw + gw / 2, cy: y(v), r: "3.5", fill: COL[j % 5] },
+                        React.createElement("title", null,
+                            s.name,
+                            ": ",
+                            nf(v)))))),
+            cats.map((c, i) => React.createElement("text", { key: i, x: L + i * gw + gw / 2, y: H - B + 16, fontSize: "11", textAnchor: "middle", fill: "#444" }, c.length > 9 ? c.slice(0, 8) + '…' : c)),
+            sc.map((s, j) => React.createElement("g", { key: j, transform: `translate(${L + j * 100},10)` },
+                React.createElement("rect", { width: "10", height: "10", fill: COL[j % 5] }),
+                React.createElement("text", { x: "14", y: "9", fontSize: "11", fill: "#333" }, s.name.slice(0, 12))))) : React.createElement("div", { style: { padding: 16 } }, "Se\u00E7ilen aral\u0131kta \u00E7izilecek veri yok."));
+}
+const TABS = ['Dosya', 'Giriş', 'Ekle', 'Sayfa Düzeni', 'Formüller', 'Veri', 'Gözden Geçir', 'Görünüm'];
+const FONTS = ['Calibri', 'Arial', 'Times New Roman', 'Courier New', 'Verdana'], SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
+const Btn = ({ t, on, act, children }) => React.createElement("button", { type: "button", className: 'b' + (act ? ' on' : ''), title: t, "aria-label": t, onClick: on }, children);
+const Big = ({ t, on, ic, l }) => React.createElement("button", { type: "button", className: "b big", title: t, "aria-label": t, onClick: on },
+    React.createElement("span", { className: "ic" }, ic),
+    React.createElement("span", null, l));
+const CB = ({ t, ic, k, val, def, A }) => React.createElement("label", { className: "b cb", title: t },
+    React.createElement("span", { className: "gl" }, ic),
+    React.createElement("span", { className: "bar", style: { background: val || def } }),
+    React.createElement("input", { type: "color", "aria-label": t, value: val || def, onChange: e => A.style({ [k]: e.target.value }) }));
+const G = ({ n, children }) => React.createElement("div", { className: "g" },
+    React.createElement("div", { className: "gi" }, children),
+    React.createElement("div", { className: "gn" }, n));
+const C = ({ children }) => React.createElement("div", { className: "gc" }, children);
+const W = ({ children }) => React.createElement("div", { className: "rw" }, children);
+const Al = ({ k }) => {
+    const h = { l: 0, c: 1, r: 2 }[k];
+    const ys = h !== undefined ? [2, 6, 10, 14] : { t: [2, 5, 8], m: [5, 8, 11], b: [8, 11, 14] }[k];
+    return React.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": true }, ys.map((y, i) => { const w = h !== undefined ? (i % 2 ? 8 : 14) : 12; const x = h === 1 ? (16 - w) / 2 : h === 2 ? 15 - w : 2; return React.createElement("rect", { key: i, x: x, y: y, width: w, height: "1.6", fill: "#444" }); }));
+};
+const Clip = () => React.createElement("svg", { width: "30", height: "30", viewBox: "0 0 24 24", "aria-hidden": true },
+    React.createElement("rect", { x: "4", y: "4", width: "14", height: "17", rx: "1", fill: "#fff", stroke: "#666" }),
+    React.createElement("rect", { x: "8", y: "2", width: "6", height: "4", rx: "1", fill: "#d6a93c", stroke: "#666" }),
+    React.createElement("rect", { x: "11", y: "10", width: "10", height: "12", fill: "#fff", stroke: "#217346" }),
+    React.createElement("path", { d: "M13 14h6M13 17h6", stroke: "#217346" }));
+const Soon = ({ t }) => React.createElement("span", { className: "soon" },
+    t,
+    " (yak\u0131nda)");
+function Ribbon({ tab, setTab, s, A, zoom, grid, pg, fz }) {
+    return React.createElement("div", { className: "ribbon" },
+        React.createElement("div", { className: "tabs", role: "tablist" }, TABS.map(t => React.createElement("button", { key: t, role: "tab", "aria-selected": tab === t, className: tab === t ? 'on' : '', onClick: () => setTab(t) }, t))),
+        React.createElement("div", { className: "panel" },
+            tab === 'Dosya' && React.createElement(G, { n: "\u00C7al\u0131\u015Fma kitab\u0131" },
+                React.createElement(Big, { t: "Yeni bo\u015F \u00E7al\u0131\u015Fma kitab\u0131", on: A.newWb, ic: "\u25A2", l: "Yeni" }),
+                React.createElement(Big, { t: "CSV veya JSON dosyas\u0131 a\u00E7", on: A.openFile, ic: "\u2B71", l: "A\u00E7" }),
+                React.createElement(Big, { t: "\u00C7al\u0131\u015Fma kitab\u0131n\u0131 .json olarak indir", on: A.jsonOut, ic: "\u2B73", l: "\u0130ndir (.json)" }),
+                React.createElement(Big, { t: "Etkin sayfay\u0131 CSV olarak indir", on: A.csvOut, ic: "\u2B73", l: "CSV indir" })),
+            tab === 'Giriş' && React.createElement(React.Fragment, null,
+                React.createElement(G, { n: "Pano" },
+                    React.createElement(Big, { t: "Yap\u0131\u015Ft\u0131r (Ctrl+V)", on: A.paste, ic: React.createElement(Clip, null), l: "Yap\u0131\u015Ft\u0131r" }),
+                    React.createElement(C, null,
+                        React.createElement(Btn, { t: "Kes (Ctrl+X)", on: () => A.copy(true) }, "\u2702 Kes"),
+                        React.createElement(Btn, { t: "Kopyala (Ctrl+C)", on: () => A.copy(false) }, "\u29C9 Kopyala"))),
+                React.createElement(G, { n: "Yaz\u0131 Tipi" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement("select", { "aria-label": "Yaz\u0131 tipi", title: "Yaz\u0131 tipi", style: { width: 118 }, value: s.ff || 'Calibri', onChange: e => A.style({ ff: e.target.value }) }, FONTS.map(f => React.createElement("option", { key: f }, f))),
+                            React.createElement("select", { "aria-label": "Yaz\u0131 boyutu", title: "Yaz\u0131 boyutu", value: s.fs || 11, onChange: e => A.style({ fs: +e.target.value }) }, SIZES.map(f => React.createElement("option", { key: f }, f)))),
+                        React.createElement(W, null,
+                            React.createElement(Btn, { t: "Kal\u0131n (Ctrl+B)", act: s.b, on: () => A.toggle('b') },
+                                React.createElement("b", null, "K")),
+                            React.createElement(Btn, { t: "\u0130talik (Ctrl+I)", act: s.i, on: () => A.toggle('i') },
+                                React.createElement("i", null, "\u0130")),
+                            React.createElement(Btn, { t: "Alt\u0131 \u00E7izili (Ctrl+U)", act: s.u, on: () => A.toggle('u') },
+                                React.createElement("u", null, "A")),
+                            React.createElement(Btn, { t: "Kenarl\u0131klar (t\u00FCm\u00FC a\u00E7/kapat)", act: s.bd, on: () => A.toggle('bd') }, "\u25A6"),
+                            React.createElement(CB, { t: "Dolgu rengi", ic: "\u25EA", k: "fill", val: s.fill, def: "#ffff00", A: A }),
+                            React.createElement(Btn, { t: "Dolguyu temizle", on: () => A.style({ fill: null }) }, "\u2298"),
+                            React.createElement(CB, { t: "Yaz\u0131 rengi", ic: "A", k: "color", val: s.color, def: "#ff0000", A: A })))),
+                React.createElement(G, { n: "Hizalama" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement(Btn, { t: "\u00DCste hizala", act: s.va === 'top', on: () => A.style({ va: 'top' }) },
+                                React.createElement(Al, { k: "t" })),
+                            React.createElement(Btn, { t: "Ortaya hizala", act: s.va === 'middle', on: () => A.style({ va: 'middle' }) },
+                                React.createElement(Al, { k: "m" })),
+                            React.createElement(Btn, { t: "Alta hizala", act: s.va === 'bottom', on: () => A.style({ va: 'bottom' }) },
+                                React.createElement(Al, { k: "b" })),
+                            React.createElement(Btn, { t: "Metni kayd\u0131r (sat\u0131r y\u00FCksekli\u011Fi otomatik b\u00FCy\u00FCr)", act: s.wrap, on: () => A.toggle('wrap') }, "\u21B5 Kayd\u0131r")),
+                        React.createElement(W, null,
+                            React.createElement(Btn, { t: "Sola yasla", act: s.al === 'left', on: () => A.style({ al: 'left' }) },
+                                React.createElement(Al, { k: "l" })),
+                            React.createElement(Btn, { t: "Ortala", act: s.al === 'center', on: () => A.style({ al: 'center' }) },
+                                React.createElement(Al, { k: "c" })),
+                            React.createElement(Btn, { t: "Sa\u011Fa yasla", act: s.al === 'right', on: () => A.style({ al: 'right' }) },
+                                React.createElement(Al, { k: "r" }))))),
+                React.createElement(G, { n: "Say\u0131" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement("select", { "aria-label": "Say\u0131 bi\u00E7imi", title: "Say\u0131 bi\u00E7imi", style: { width: 128 }, value: s.nf || '', onChange: e => A.style({ nf: e.target.value || null }) },
+                                React.createElement("option", { value: "" }, "Genel"),
+                                React.createElement("option", { value: "dec" }, "Say\u0131 (0,00)"),
+                                React.createElement("option", { value: "cur" }, "Para birimi"),
+                                React.createElement("option", { value: "pct" }, "Y\u00FCzde"),
+                                React.createElement("option", { value: "date" }, "Tarih"))),
+                        React.createElement(W, null,
+                            React.createElement(Btn, { t: "Para birimi", act: s.nf === 'cur', on: () => A.style({ nf: 'cur' }) }, "\u20BA"),
+                            React.createElement(Btn, { t: "Y\u00FCzde", act: s.nf === 'pct', on: () => A.style({ nf: 'pct' }) }, "%"),
+                            React.createElement(Btn, { t: "\u0130ki ondal\u0131k", act: s.nf === 'dec', on: () => A.style({ nf: 'dec' }) }, "0,00"),
+                            React.createElement(Btn, { t: "Genel bi\u00E7im", on: () => A.style({ nf: null }) }, "Genel")))),
+                React.createElement(G, { n: "H\u00FCcreler" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement(Btn, { t: "\u00DCste sat\u0131r ekle", on: A.insRow }, "\uFF0B Sat\u0131r"),
+                            React.createElement(Btn, { t: "Sola s\u00FCtun ekle", on: A.insCol }, "\uFF0B S\u00FCtun")),
+                        React.createElement(W, null,
+                            React.createElement(Btn, { t: "Se\u00E7ili sat\u0131r\u0131 sil", on: A.delRow }, "\uFF0D Sat\u0131r"),
+                            React.createElement(Btn, { t: "Se\u00E7ili s\u00FCtunu sil", on: A.delCol }, "\uFF0D S\u00FCtun"))),
+                    React.createElement(C, null,
+                        React.createElement(Btn, { t: "S\u00FCtun geni\u015Fli\u011Fini ayarla", on: A.colW }, "\u2194 Geni\u015Flik"),
+                        React.createElement(Btn, { t: "Sat\u0131r y\u00FCksekli\u011Fini ayarla", on: A.rowH }, "\u2195 Y\u00FCkseklik"),
+                        React.createElement(Btn, { t: "Se\u00E7ili s\u00FCtunlar\u0131 i\u00E7eri\u011Fe g\u00F6re otomatik s\u0131\u011Fd\u0131r", on: A.fit }, "\u21D4 S\u0131\u011Fd\u0131r"))),
+                React.createElement(G, { n: "D\u00FCzenleme" },
+                    React.createElement(C, null,
+                        React.createElement(Btn, { t: "Se\u00E7imi A\u2192Z s\u0131rala", on: () => A.sort(true) }, "A\u2192Z S\u0131rala"),
+                        React.createElement(Btn, { t: "Se\u00E7imi Z\u2192A s\u0131rala", on: () => A.sort(false) }, "Z\u2192A S\u0131rala"),
+                        React.createElement(Btn, { t: "Se\u00E7ili h\u00FCcreleri temizle", on: A.clear }, "\u2715 Temizle")))),
+            tab === 'Ekle' && React.createElement(React.Fragment, null,
+                React.createElement(G, { n: "Sayfa" },
+                    React.createElement(Big, { t: "Yeni \u00E7al\u0131\u015Fma sayfas\u0131 ekle", on: A.addSheet, ic: "\uFF0B", l: "Yeni sayfa" })),
+                React.createElement(G, { n: "Grafikler (se\u00E7ili aral\u0131ktan)" },
+                    React.createElement(Big, { t: "Se\u00E7ili aral\u0131ktan s\u00FCtun grafi\u011Fi ekle", on: () => A.chart('bar'), ic: "\u25A5", l: "S\u00FCtun" }),
+                    React.createElement(Big, { t: "Se\u00E7ili aral\u0131ktan \u00E7izgi grafi\u011Fi ekle", on: () => A.chart('line'), ic: "\u25E0", l: "\u00C7izgi" })),
+                React.createElement(G, { n: "Tablolar" },
+                    React.createElement(Big, { t: "Se\u00E7ili aral\u0131\u011F\u0131 tablo olarak bi\u00E7imlendir", on: A.table, ic: "\u25A6", l: "Tablo" })),
+                React.createElement(G, { n: "Ba\u011Flant\u0131lar" },
+                    React.createElement(Big, { t: "H\u00FCcreye ba\u011Flant\u0131 ekle veya d\u00FCzenle", on: A.link, ic: "\uD83D\uDD17", l: "Ba\u011Flant\u0131" }),
+                    React.createElement(Big, { t: "Ba\u011Flant\u0131y\u0131 yeni sekmede a\u00E7", on: A.openLink, ic: "\u2197", l: "A\u00E7" }),
+                    React.createElement(Big, { t: "Ba\u011Flant\u0131y\u0131 kald\u0131r", on: A.unlink, ic: "\u2298", l: "Kald\u0131r" }))),
+            tab === 'Sayfa Düzeni' && React.createElement(React.Fragment, null,
+                React.createElement(G, { n: "Sayfa Yap\u0131s\u0131" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement("label", null,
+                                "Y\u00F6nlendirme\u00A0",
+                                React.createElement("select", { "aria-label": "Y\u00F6nlendirme", value: pg.o, onChange: e => A.setPg({ o: e.target.value }) },
+                                    React.createElement("option", { value: "portrait" }, "Dikey"),
+                                    React.createElement("option", { value: "landscape" }, "Yatay")))),
+                        React.createElement(W, null,
+                            React.createElement("label", null,
+                                "Kenar bo\u015Fluklar\u0131\u00A0",
+                                React.createElement("select", { "aria-label": "Kenar bo\u015Fluklar\u0131", value: pg.m, onChange: e => A.setPg({ m: +e.target.value }) },
+                                    React.createElement("option", { value: "6" }, "Dar"),
+                                    React.createElement("option", { value: "12" }, "Normal"),
+                                    React.createElement("option", { value: "20" }, "Geni\u015F")))))),
+                React.createElement(G, { n: "Yazd\u0131r" },
+                    React.createElement(Big, { t: "Veri bulunan alan\u0131 yazd\u0131r", on: A.print, ic: "\uD83D\uDDA8", l: "Yazd\u0131r" })),
+                React.createElement(G, { n: "Sayfa Se\u00E7enekleri" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement("label", null,
+                                React.createElement("input", { type: "checkbox", checked: grid, onChange: e => A.setGrid(e.target.checked) }),
+                                " K\u0131lavuz \u00E7izgileri"))))),
+            tab === 'Formüller' && React.createElement(G, { n: "\u0130\u015Flev Kitapl\u0131\u011F\u0131 (h\u00FCcreye form\u00FCl ba\u015Flat\u0131r)" }, [['SUM', 'Σ', 'Toplam'], ['AVERAGE', 'x̄', 'Ortalama'], ['COUNT', '№', 'Say'], ['MIN', '↓', 'Min'], ['MAX', '↑', 'Maks'], ['IF', '?', 'EĞER'], ['ROUND', '≈', 'YUVARLA'], ['TODAY', '▣', 'BUGÜN']].map(([f, i, l]) => React.createElement(Big, { key: f, t: f + ' işlevini ekle', on: () => A.fn(f), ic: i, l: l }))),
+            tab === 'Veri' && React.createElement(React.Fragment, null,
+                React.createElement(G, { n: "S\u0131rala" },
+                    React.createElement(Big, { t: "A\u2192Z s\u0131rala", on: () => A.sort(true), ic: "A\u2193", l: "A\u2192Z" }),
+                    React.createElement(Big, { t: "Z\u2192A s\u0131rala", on: () => A.sort(false), ic: "Z\u2193", l: "Z\u2192A" })),
+                React.createElement(G, { n: "D\u0131\u015F Veri" },
+                    React.createElement(Big, { t: "CSV / JSON i\u00E7e aktar", on: A.openFile, ic: "\u2B71", l: "\u0130\u00E7e aktar" }),
+                    React.createElement(Big, { t: "Sayfay\u0131 CSV olarak indir", on: A.csvOut, ic: "\u2B73", l: "CSV indir" })),
+                React.createElement(G, { n: "Filtre" },
+                    React.createElement(Big, { t: "Etkin s\u00FCtunu metne g\u00F6re filtrele", on: A.filter, ic: "\u25BD", l: "Filtre" }),
+                    React.createElement(Big, { t: "Filtreyi temizle", on: A.clearFilter, ic: "\u2298", l: "Temizle" }))),
+            tab === 'Gözden Geçir' && React.createElement(G, { n: "Notlar" },
+                React.createElement(Big, { t: "Etkin h\u00FCcreye not ekle veya d\u00FCzenle", on: A.note, ic: "\u270E", l: "Yeni not" }),
+                React.createElement(Big, { t: "Etkin h\u00FCcredeki notu sil", on: A.delNote, ic: "\u2715", l: "Notu sil" })),
+            tab === 'Görünüm' && React.createElement(React.Fragment, null,
+                React.createElement(G, { n: "G\u00F6ster / Yak\u0131nla\u015Ft\u0131r" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement("label", null,
+                                "Yak\u0131nla\u015Ft\u0131rma\u00A0",
+                                React.createElement("select", { "aria-label": "Yak\u0131nla\u015Ft\u0131rma", value: zoom, onChange: e => A.setZoom(+e.target.value) }, [50, 75, 100, 125, 150, 200].map(z => React.createElement("option", { key: z, value: z },
+                                    "%",
+                                    z))))),
+                        React.createElement(W, null,
+                            React.createElement("label", null,
+                                React.createElement("input", { type: "checkbox", checked: grid, onChange: e => A.setGrid(e.target.checked) }),
+                                " K\u0131lavuz \u00E7izgileri")))),
+                React.createElement(G, { n: "B\u00F6lmeler" },
+                    React.createElement(C, null,
+                        React.createElement(W, null,
+                            React.createElement("label", null,
+                                React.createElement("input", { type: "checkbox", checked: !!fz.r, onChange: () => A.freeze('r') }),
+                                " \u0130lk sat\u0131r\u0131 dondur")),
+                        React.createElement(W, null,
+                            React.createElement("label", null,
+                                React.createElement("input", { type: "checkbox", checked: !!fz.c, onChange: () => A.freeze('c') }),
+                                " \u0130lk s\u00FCtunu dondur")))))));
+}
+const KEY = 'tablo-wb-v1';
+const mk = n => ({ name: n, cells: {}, cw: {}, rh: {}, rows: 100, cols: 30 });
+const sample = () => {
+    const s = mk('Sayfa1');
+    const put = (r, c, v, st = {}) => { s.cells[r + ',' + c] = { v, s: st }; };
+    const H = { b: true, fill: '#107C41', color: '#ffffff', al: 'center' };
+    ['Ürün', 'Adet', 'Fiyat', 'Toplam'].forEach((h, c) => put(0, c, h, H));
+    [['Elma', 12, 8.5], ['Armut', 7, 12], ['Muz', 20, 6.75], ['Çilek', 5, 25]].forEach((x, i) => { put(i + 1, 0, x[0]); put(i + 1, 1, x[1]); put(i + 1, 2, x[2], { nf: 'cur' }); put(i + 1, 3, `=B${i + 2}*C${i + 2}`, { nf: 'cur' }); });
+    put(5, 0, 'Toplam', { b: true });
+    put(5, 1, '=SUM(B2:B5)', { b: true });
+    put(5, 3, '=SUM(D2:D5)', { b: true, nf: 'cur' });
+    [0, 1, 2, 3].forEach(c => s.cw[c] = c ? 88 : 90);
+    return s;
+};
+const load = () => { try {
+    const w = JSON.parse(localStorage.getItem(KEY));
+    if (w && w.sheets?.length)
+        return w;
+}
+catch { } return { name: 'Kitap1', sheets: [sample()], active: 0 }; };
+const dl = async (name, text, type) => {
+    name = name.replace(/[\\/:*?"<>|]/g, '_');
+    const blob = new Blob([text], { type });
+    try {
+        const d = window.claude && claude.use ? await claude.use('downloads') : null;
+        if (d) {
+            await d.save({ filename: name, data: blob });
+            return true;
+        }
+    }
+    catch (e) {
+        return false;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 999);
+    return true;
+};
+const setCell = (s, r, c, v) => { const k = r + ',' + c; const x = s.cells[k] || (s.cells[k] = { v: '', s: {} }); x.v = v; };
+function App() {
+    const [wb, setWb] = useState(load), [tab, setTab] = useState('Giriş'), [sel, setSel] = useState({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } });
+    const [edit, setEdit] = useState(null), [clip, setClip] = useState(null), [zoom, setZoom] = useState(100), [grid, setGrid] = useState(true), [st, setSt] = useState('Kaydedildi'), [toast, setToast] = useState('');
+    const [pg, setPg] = useState({ o: 'portrait', m: 12 });
+    const [view, setView] = useState({ r0: 0, r1: 50, c0: 0, c1: 35 }), [pr, setPr] = useState(false), [base, setBase] = useState({ r: 0, c: 0 }), pend = useRef(null);
+    const drag = useRef(false), gr = useRef(), fi = useRef(), first = useRef(true);
+    const sh = wb.sheets[wb.active], act = sel.a;
+    const R = { r1: Math.min(sel.a.r, sel.f.r), r2: Math.max(sel.a.r, sel.f.r), c1: Math.min(sel.a.c, sel.f.c), c2: Math.max(sel.a.c, sel.f.c) };
+    const say = m => { setToast(m); clearTimeout(say.t); say.t = setTimeout(() => setToast(''), 3000); };
+    const [dlg, setDlg] = useState(null), [nbx, setNbx] = useState(null);
+    const askD = (msg, def) => new Promise(res => setDlg({ msg, input: def !== undefined, val: def === undefined ? '' : String(def), res }));
+    const dOk = () => { const d = dlg; setDlg(null); d.res(d.input ? d.val : true); }, dNo = () => { const d = dlg; setDlg(null); d.res(d.input ? null : false); };
+    const mut = fn => setWb(w => { const n = structuredClone(w); fn(n.sheets[n.active], n); return n; });
+    const each = cb => { for (let r = R.r1; r <= R.r2; r++)
+        for (let c = R.c1; c <= R.c2; c++)
+            cb(r, c); };
+    const get = useMemo(() => {
+        const cache = {}, vis = new Set();
+        const g = (r, c) => {
+            const k = r + ',' + c;
+            if (k in cache)
+                return cache[k];
+            const x = sh.cells[k];
+            if (!x || x.v === '' || x.v == null)
+                return cache[k] = '';
+            if (typeof x.v === 'string' && x.v[0] === '=') {
+                if (vis.has(k))
+                    return '#CIRC!';
+                vis.add(k);
+                let v;
+                try {
+                    v = evalFormula(x.v.slice(1), g);
+                }
+                catch (e) {
+                    v = typeof e === 'string' ? e : '#VALUE!';
+                }
+                vis.delete(k);
+                return cache[k] = v;
+            }
+            return cache[k] = x.v;
+        };
+        return g;
+    }, [sh]);
+    useEffect(() => { if (first.current) {
+        first.current = false;
+        return;
+    } setSt('Kaydediliyor…'); const t = setTimeout(() => { try {
+        localStorage.setItem(KEY, JSON.stringify(wb));
+        setSt('Kaydedildi');
+    }
+    catch {
+        setSt('Kaydedilemedi');
+        say('Yerel depolama dolu veya kapalı.');
+    } }, 400); return () => clearTimeout(t); }, [wb]);
+    useEffect(() => { const u = () => drag.current = false; window.addEventListener('mouseup', u); return () => window.removeEventListener('mouseup', u); }, []);
+    useEffect(() => { const el = document.getElementById(`c${sel.f.r}_${sel.f.c}`), g = gr.current; if (el)
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    else if (g) {
+        const z = zoom / 100;
+        if (!rl.includes(sel.f.r)) {
+            const nr = Math.max(0, sel.f.r - 40);
+            pend.current = { ...(pend.current || {}), t: Math.max(0, (off(sel.f.r) - off(nr)) * z - 80) };
+            setBase(b => ({ ...b, r: nr }));
+        }
+        if (!cl.includes(sel.f.c)) {
+            const nc = Math.max(0, sel.f.c - 8);
+            pend.current = { ...(pend.current || {}), l: Math.max(0, (offC(sel.f.c) - offC(nc)) * z - 120) };
+            setBase(b => ({ ...b, c: nc }));
+        }
+    } if (edit === null)
+        gr.current?.focus({ preventScroll: true }); }, [sel, edit === null]);
+    const raw = (r, c) => { const x = sh.cells[r + ',' + c]; return x && x.v !== '' ? String(x.v) : ''; };
+    const cs = sh.cells[act.r + ',' + act.c]?.s || {};
+    const move = (dr, dc, ext) => { const p = ext ? sel.f : sel.a; const n = { r: Math.max(0, p.r + dr), c: Math.max(0, p.c + dc) }; setSel(ext ? { a: sel.a, f: n } : { a: n, f: n }); };
+    const commit = (dr, dc) => { if (edit !== null)
+        mut(s => setCell(s, act.r, act.c, parseInput(edit.t))); setEdit(null); move(dr, dc); };
+    const style = p => mut(s => each((r, c) => { const k = r + ',' + c; const x = s.cells[k] || (s.cells[k] = { v: '', s: {} }); x.s = { ...x.s, ...p }; }));
+    const toggle = k => style({ [k]: !cs[k] });
+    const clear = () => mut(s => each((r, c) => { if (s.cells[r + ',' + c])
+        s.cells[r + ',' + c].v = ''; }));
+    const doCopy = (cut, dt) => {
+        const rows = [];
+        for (let r = R.r1; r <= R.r2; r++) {
+            const row = [];
+            for (let c = R.c1; c <= R.c2; c++)
+                row.push(structuredClone(sh.cells[r + ',' + c] || null));
+            rows.push(row);
+        }
+        const text = rows.map((_, i) => { const o = []; for (let c = R.c1; c <= R.c2; c++) {
+            const v = get(R.r1 + i, c);
+            o.push(v);
+        } return o.join('\t'); }).join('\n');
+        setClip({ rows, text, cut: cut ? { ...R } : null });
+        if (dt)
+            dt.setData('text/plain', text);
+        else
+            navigator.clipboard?.writeText(text).catch(() => { });
+        say(cut ? 'Kesildi' : 'Kopyalandı');
+    };
+    const pasteInt = () => {
+        if (!clip)
+            return say('Pano boş.');
+        mut(s => {
+            if (clip.cut)
+                for (let r = clip.cut.r1; r <= clip.cut.r2; r++)
+                    for (let c = clip.cut.c1; c <= clip.cut.c2; c++)
+                        delete s.cells[r + ',' + c];
+            clip.rows.forEach((row, i) => row.forEach((x, j) => { const r = act.r + i, c = act.c + j; if (r >= 0) {
+                if (x)
+                    s.cells[r + ',' + c] = structuredClone(x);
+                else
+                    delete s.cells[r + ',' + c];
+            } }));
+        });
+        if (clip.cut)
+            setClip({ ...clip, cut: null });
+        say('Yapıştırıldı (formüllerdeki başvurular otomatik kaydırılmaz)');
+    };
+    const pasteText = t => mut(s => t.replace(/\r/g, '').replace(/\n$/, '').split('\n').forEach((l, i) => l.split('\t').forEach((v, j) => { if (true)
+        setCell(s, act.r + i, act.c + j, parseInput(v)); })));
+    const shiftObj = (o, i, d) => { const n = {}; for (const k in o) {
+        let x = +k;
+        if (d < 0) {
+            if (x === i)
+                continue;
+            if (x > i)
+                x--;
+        }
+        else if (x >= i)
+            x++;
+        n[x] = o[k];
+    } return n; };
+    const shift = (ax, i, d) => mut(s => {
+        const nc = {};
+        for (const k in s.cells) {
+            let [r, c] = k.split(',').map(Number);
+            let x = ax ? c : r;
+            if (d < 0) {
+                if (x === i)
+                    continue;
+                if (x > i)
+                    x--;
+            }
+            else if (x >= i)
+                x++;
+            nc[ax ? r + ',' + x : x + ',' + c] = s.cells[k];
+        }
+        s.cells = nc;
+        if (ax) {
+            s.cw = shiftObj(s.cw, i, d);
+            s.cols = Math.max(30, s.cols + d);
+        }
+        else {
+            s.rh = shiftObj(s.rh, i, d);
+            s.rows = Math.max(100, s.rows + d);
+        }
+    });
+    const delAsk = async (ax) => { if (await askD(ax ? 'Seçili sütun(lar) silinsin mi? Bu işlem geri alınamaz.' : 'Seçili satır(lar) silinsin mi? Bu işlem geri alınamaz.'))
+        for (let n = 0; n < (ax ? R.c2 - R.c1 : R.r2 - R.r1) + 1; n++)
+            shift(ax, ax ? R.c1 : R.r1, -1); };
+    const sort = asc => {
+        const key = (r) => get(r, R.c1);
+        mut(s => {
+            const rs = [];
+            for (let r = R.r1; r <= R.r2; r++) {
+                const row = [];
+                for (let c = R.c1; c <= R.c2; c++)
+                    row.push(s.cells[r + ',' + c]);
+                rs.push({ r, row, k: key(r) });
+            }
+            const cmp = (a, b) => { const ea = a.k === '', eb = b.k === ''; if (ea || eb)
+                return ea - eb; const na = typeof a.k === 'number', nb = typeof b.k === 'number'; if (na && nb)
+                return a.k - b.k; if (na !== nb)
+                return na ? -1 : 1; return String(a.k).localeCompare(String(b.k), 'tr'); };
+            rs.sort((a, b) => cmp(a, b) * (asc ? 1 : -1) || 0);
+            rs.forEach((x, i) => x.row.forEach((cell, j) => { const k = (R.r1 + i) + ',' + (R.c1 + j); if (cell)
+                s.cells[k] = cell;
+            else
+                delete s.cells[k]; }));
+        });
+        say('Sıralandı (formül başvuruları güncellenmez)');
+    };
+    const usedRows = () => { let mr = -1, mc = -1; for (const k in sh.cells) {
+        const [r, c] = k.split(',').map(Number);
+        if (sh.cells[k].v !== '') {
+            mr = Math.max(mr, r);
+            mc = Math.max(mc, c);
+        }
+    } const o = []; for (let r = 0; r <= mr; r++) {
+        const row = [];
+        for (let c = 0; c <= mc; c++)
+            row.push(get(r, c));
+        o.push(row);
+    } return o; };
+    const csvOut = () => { const rows = usedRows(); if (!rows.length)
+        return say('Sayfa boş, dışa aktarılacak veri yok.'); dl(sh.name + '.csv', toCSV(rows), 'text/csv;charset=utf-8').then(k => k && say('CSV indirildi')); };
+    const onFile = async (e) => {
+        const f = e.target.files[0];
+        e.target.value = '';
+        if (!f)
+            return;
+        const t = await f.text();
+        try {
+            if (/\.json$/i.test(f.name)) {
+                const w = JSON.parse(t);
+                if (!w.sheets?.length)
+                    throw 0;
+                if (await askD('Mevcut çalışma kitabının yerine bu dosya açılsın mı?')) {
+                    setWb(w);
+                    setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } });
+                    say('Çalışma kitabı açıldı');
+                }
+            }
+            else {
+                const rows = parseCSV(t);
+                if (!rows.length || rows.every(r => r.every(x => x === '')))
+                    return say('CSV dosyası boş.');
+                mut((s, w) => {
+                    const n = mk(f.name.replace(/\.\w+$/, '').slice(0, 30));
+                    n.rows = Math.max(100, rows.length + 10);
+                    n.cols = Math.max(30, Math.max(...rows.map(r => r.length)) + 2);
+                    rows.forEach((row, r) => row.forEach((v, c) => { if (v !== '')
+                        n.cells[r + ',' + c] = { v: parseInput(v), s: {} }; }));
+                    w.sheets.push(n);
+                    w.active = w.sheets.length - 1;
+                });
+                say('CSV yeni sayfa olarak içe aktarıldı');
+            }
+        }
+        catch {
+            say('Dosya okunamadı: geçersiz biçim.');
+        }
+    };
+    const sheetOp = { add: () => { setWb(w => ({ ...w, sheets: [...w.sheets, mk('Sayfa' + (w.sheets.length + 1))], active: w.sheets.length })); setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }); },
+        ren: async () => { const n = await askD('Sayfa adı:', sh.name); if (n && n.trim())
+            mut(s => { s.name = n.trim().slice(0, 30); }); },
+        dup: () => setWb(w => { const c = structuredClone(w.sheets[w.active]); c.name += ' (2)'; return { ...w, sheets: [...w.sheets, c], active: w.sheets.length }; }),
+        del: async () => { if (wb.sheets.length < 2)
+            return say('Son sayfa silinemez.'); if (await askD(`"${sh.name}" sayfası silinsin mi? Bu işlem geri alınamaz.`))
+            setWb(w => { const s = w.sheets.filter((_, i) => i !== w.active); return { ...w, sheets: s, active: Math.max(0, w.active - 1) }; }); } };
+    const A = { fit: () => { mut(s => { for (let c = R.c1; c <= R.c2; c++)
+            s.cw[c] = fitW(s, c); }); say('Sütun genişliği içeriğe göre ayarlandı'); }, table: () => { if (R.r1 === R.r2)
+            return say('Tablo için en az iki satır seçin (başlık + veri).'); mut(s => each((r, c) => { const k = r + ',' + c; const x = s.cells[k] || (s.cells[k] = { v: '', s: {} }); x.s = { ...x.s, ...(r === R.r1 ? { fill: '#107C41', color: '#ffffff', b: true } : { fill: (r - R.r1) % 2 ? '#E8F3EC' : '#ffffff', color: null, b: false }) }; })); say('Tablo biçimi uygulandı (aralık otomatik genişlemez)'); },
+        link: async () => { let u = await askD('Bağlantı adresi (boş bırakırsanız kaldırılır):', (sh.cells[act.r + ',' + act.c] || {}).link || ''); if (u === null)
+            return; u = u.trim(); if (u && !/^(https?:\/\/|mailto:)/i.test(u))
+            u = 'https://' + u; if (u) {
+            try {
+                new URL(u);
+            }
+            catch (e) {
+                return say('Geçersiz adres.');
+            }
+        } mut(s => { const k = act.r + ',' + act.c; const x = s.cells[k] || (s.cells[k] = { v: '', s: {} }); if (u) {
+            x.link = u;
+            if (x.v === '')
+                x.v = u;
+        }
+        else
+            delete x.link; }); say(u ? 'Bağlantı eklendi: açmak için Ctrl+tıklayın' : 'Bağlantı kaldırıldı'); },
+        openLink: () => { const u = (sh.cells[act.r + ',' + act.c] || {}).link; u ? window.open(u, '_blank', 'noopener,noreferrer') : say('Bu hücrede bağlantı yok.'); },
+        unlink: () => mut(s => { const x = s.cells[act.r + ',' + act.c]; if (x)
+            delete x.link; }),
+        note: async () => { const t = await askD('Not (boş bırakırsanız silinir):', (sh.cells[act.r + ',' + act.c] || {}).note || ''); if (t === null)
+            return; mut(s => { const k = act.r + ',' + act.c; const x = s.cells[k] || (s.cells[k] = { v: '', s: {} }); t.trim() ? x.note = t.trim() : delete x.note; }); },
+        delNote: async () => { if (!(sh.cells[act.r + ',' + act.c] || {}).note)
+            return say('Bu hücrede not yok.'); if (await askD('Not silinsin mi?'))
+            mut(s => { delete s.cells[act.r + ',' + act.c].note; }); },
+        freeze: k => mut(s => { s.fz = { ...(s.fz || {}), [k]: !(s.fz && s.fz[k]) }; }), setPg: p => setPg(v => ({ ...v, ...p })), print: () => { setPr(true); setTimeout(() => { window.print(); setPr(false); }, 250); },
+        chart: t => { if (R.r1 === R.r2 && R.c1 === R.c2)
+            return say('Önce grafik için veri aralığını seçin (örn. A1:D5).'); mut(s => { s.charts = s.charts || []; s.charts.push({ id: Date.now(), type: t, ...R, x: 260 + 20 * s.charts.length, y: 50 + 20 * s.charts.length }); }); say('Grafik eklendi: başlık çubuğundan sürükleyerek taşıyın'); },
+        filter: async () => { const q = await askD(`${colName(act.c)} sütunu için filtre metni (1. satır başlık sayılır):`, sh.flt ? sh.flt.q : ''); if (q === null)
+            return; mut(s => { if (q === '')
+            delete s.flt;
+        else
+            s.flt = { c: act.c, q }; }); setBase(b => ({ ...b, r: 0 })); if (gr.current)
+            gr.current.scrollTop = 0; },
+        clearFilter: () => mut(s => { delete s.flt; }), newWb: async () => { if (await askD('Yeni çalışma kitabı açılsın mı? Mevcut veriler silinir.')) {
+            setWb({ name: 'Kitap1', sheets: [mk('Sayfa1')], active: 0 });
+            setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } });
+            say('Yeni çalışma kitabı oluşturuldu');
+        } }, jsonOut: () => { dl(wb.name + '.json', JSON.stringify(wb), 'application/json').then(k => k && say('Çalışma kitabı indirildi')); }, style, toggle, clear, sort, csvOut, setZoom, setGrid, copy: doCopy, paste: pasteInt, addSheet: sheetOp.add, openFile: () => fi.current.click(),
+        insRow: () => shift(0, R.r1, 1), delRow: () => delAsk(0), insCol: () => shift(1, R.c1, 1), delCol: () => delAsk(1),
+        colW: async () => { const v = +await askD('Sütun genişliği (piksel, 30–400):', String(sh.cw[act.c] || 64)); if (v >= 30 && v <= 400)
+            mut(s => { for (let c = R.c1; c <= R.c2; c++)
+                s.cw[c] = v; }); },
+        rowH: async () => { const v = +await askD('Satır yüksekliği (piksel, 16–200):', String(sh.rh[act.r] || 20)); if (v >= 16 && v <= 200)
+            mut(s => { for (let r = R.r1; r <= R.r2; r++)
+                s.rh[r] = v; }); },
+        fn: f => setEdit({ t: `=${f}(` + (f === 'TODAY' ? ')' : ''), src: 'cell' }) };
+    const onKey = e => {
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (edit) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                commit(e.shiftKey ? -1 : 1, 0);
+            }
+            else if (e.key === 'Tab') {
+                e.preventDefault();
+                commit(0, e.shiftKey ? -1 : 1);
+            }
+            else if (e.key === 'Escape')
+                setEdit(null);
+            return;
+        }
+        if (ctrl) {
+            const k = e.key.toLowerCase();
+            if (k === 'b' || k === 'i' || k === 'u') {
+                e.preventDefault();
+                toggle(k);
+            }
+            if (e.key === 'Home') {
+                e.preventDefault();
+                setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } });
+            }
+            return;
+        }
+        const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+        if (mv) {
+            e.preventDefault();
+            move(mv[0], mv[1], e.shiftKey);
+        }
+        else if (e.key === 'Tab') {
+            e.preventDefault();
+            move(0, e.shiftKey ? -1 : 1);
+        }
+        else if (e.key === 'Enter') {
+            e.preventDefault();
+            move(e.shiftKey ? -1 : 1, 0);
+        }
+        else if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault();
+            clear();
+        }
+        else if (e.key === 'F2') {
+            e.preventDefault();
+            setEdit({ t: raw(act.r, act.c), src: 'cell' });
+        }
+        else if (e.key.length === 1 && !e.altKey) {
+            e.preventDefault();
+            setEdit({ t: e.key, src: 'cell' });
+        }
+    };
+    const down = (e, r, c) => { if (edit)
+        commit(0, 0); drag.current = true; setSel(e.shiftKey ? { a: sel.a, f: { r, c } } : { a: { r, c }, f: { r, c } }); };
+    let sum = 0, cnt = 0, num = 0;
+    for (let r = R.r1; r <= R.r2; r++)
+        for (let c = R.c1; c <= R.c2; c++) {
+            const v = get(r, c);
+            if (v !== '')
+                cnt++;
+            if (typeof v === 'number') {
+                sum += v;
+                num++;
+            }
+        }
+    const last = Math.max(0, ...Object.keys(sh.cells).filter(k => sh.cells[k].v !== '').map(k => +k.split(',')[0]));
+    const lastC = Math.max(0, ...Object.keys(sh.cells).filter(k => sh.cells[k].v !== '').map(k => +k.split(',')[1]));
+    const fitW = (s, c) => { const g = document.createElement('canvas').getContext('2d'); let w = 0; for (let r = 0; r <= last; r++) {
+        const v = get(r, c);
+        if (v === '')
+            continue;
+        const x = s.cells[r + ',' + c], st = (x && x.s) || {};
+        g.font = `${st.i ? 'italic ' : ''}${st.b ? '700 ' : ''}${st.fs ? st.fs * 4 / 3 : 14.67}px ${st.ff || 'Calibri'}, Carlito, "Segoe UI", sans-serif`;
+        w = Math.max(w, g.measureText(fmtVal(v, st.nf, typeof (x && x.v) === 'string' && /^=TODAY\(/i.test(x.v))).width);
+    } return Math.max(30, Math.min(500, Math.ceil(w) + 14)); };
+    const drag2 = (e, fn) => { e.preventDefault(); e.stopPropagation(); const x0 = e.clientX, y0 = e.clientY; const mv = ev => mut(s => fn(s, (ev.clientX - x0) * 100 / zoom, (ev.clientY - y0) * 100 / zoom)); const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
+    const resCol = (e, c) => { const w0 = sh.cw[c] || 64; drag2(e, (s, dx) => { s.cw[c] = Math.round(Math.max(20, Math.min(600, w0 + dx))); }); };
+    const resRow = (e, r) => { const h0 = sh.rh[r] || 20; drag2(e, (s, dx, dy) => { s.rh[r] = Math.round(Math.max(14, Math.min(300, h0 + dy))); }); };
+    const hid = r => sh.flt && r >= 1 && r <= last && !String(get(r, sh.flt.c)).toLowerCase().includes(sh.flt.q.toLowerCase());
+    const off = r => r * 20 + Object.keys(sh.rh).reduce((x, k) => +k < r ? x + sh.rh[k] - 20 : x, 0), offC = c => c * 64 + Object.keys(sh.cw).reduce((x, k) => +k < c ? x + sh.cw[k] - 64 : x, 0);
+    const B = pr ? { r: 0, c: 0 } : base, rel = r => off(r) - off(B.r), relC = c => offC(c) - offC(B.c);
+    const V = pr ? { r0: 0, r1: last + 2, c0: 0, c1: lastC + 2 } : view, rl = [], cl = [];
+    if (sh.flt) {
+        for (let r = 0; r <= Math.max(V.r1, last); r++)
+            if (!hid(r))
+                rl.push(r);
+    }
+    else {
+        if (sh.fz && sh.fz.r && V.r0 > 0)
+            rl.push(0);
+        for (let r = Math.max(V.r0, B.r); r <= V.r1; r++)
+            rl.push(r);
+    }
+    if (sh.fz && sh.fz.c && V.c0 > 0)
+        cl.push(0);
+    for (let c = Math.max(V.c0, B.c); c <= V.c1; c++)
+        cl.push(c);
+    const segs = [];
+    {
+        let pe = 0;
+        cl.forEach((c, i) => { const left = (c === 0 && B.c > 0 && i === 0) ? 0 : relC(c); const g = left - pe; if (g > 0)
+            segs.push({ s: g }); segs.push({ c }); pe = left + (sh.cw[c] || 64); });
+        if (!pr)
+            segs.push({ s: 3000 });
+    }
+    const tw = 42 + segs.reduce((x, g) => x + (g.s || sh.cw[g.c] || 64), 0);
+    const cellsOf = (r, fn) => { const Tg = r === 'h' ? 'th' : 'td'; return segs.map((g, i) => g.s ? React.createElement(Tg, { key: 's' + i, className: r === 'h' ? '' : 'spc' }) : fn(g.c)); };
+    const rowsOf = fn => { const o = []; let end = 0; rl.forEach(r => { const top = sh.flt ? end : (r === 0 && B.r > 0 ? 0 : rel(r)); const g = top - end; if (g > 0)
+        o.push(React.createElement("tr", { key: 's' + r, style: { height: g } },
+            React.createElement("td", { colSpan: segs.length + 1, className: "spc" }))); o.push(fn(r)); end = top + (sh.rh[r] || 20); }); if (!pr)
+        o.push(React.createElement("tr", { key: "sb", style: { height: 3000 } },
+            React.createElement("td", { colSpan: segs.length + 1, className: "spc" }))); return o; };
+    const calcView = () => {
+        const g = gr.current;
+        if (!g)
+            return;
+        const z = 100 / zoom, H = g.clientHeight * z, W = g.clientWidth * z;
+        let st = g.scrollTop * z, sl = g.scrollLeft * z;
+        const nb = { ...base };
+        let pt = null, pl = null;
+        if (!sh.flt) {
+            if (st > 6000) {
+                let r = base.r, y = 0;
+                while (y + (sh.rh[r] || 20) <= st - 3000) {
+                    y += sh.rh[r] || 20;
+                    r++;
+                }
+                nb.r = r;
+                st -= y;
+                pt = st;
+            }
+            else if (st < 1500 && base.r > 0) {
+                let r = base.r, y = 0;
+                while (r > 0 && y < 3000 - st) {
+                    r--;
+                    y += sh.rh[r] || 20;
+                }
+                nb.r = r;
+                st += y;
+                pt = st;
+            }
+        }
+        if (sl > 6000) {
+            let c = base.c, x = 0;
+            while (x + (sh.cw[c] || 64) <= sl - 3000) {
+                x += sh.cw[c] || 64;
+                c++;
+            }
+            nb.c = c;
+            sl -= x;
+            pl = sl;
+        }
+        else if (sl < 1500 && base.c > 0) {
+            let c = base.c, x = 0;
+            while (c > 0 && x < 3000 - sl) {
+                c--;
+                x += sh.cw[c] || 64;
+            }
+            nb.c = c;
+            sl += x;
+            pl = sl;
+        }
+        let r = nb.r, y = 0;
+        while (y + (sh.rh[r] || 20) <= st) {
+            y += sh.rh[r] || 20;
+            r++;
+        }
+        let r2 = r, y2 = y;
+        while (y2 < st + H) {
+            y2 += sh.rh[r2] || 20;
+            r2++;
+        }
+        let c = nb.c, x = 0;
+        while (x + (sh.cw[c] || 64) <= sl) {
+            x += sh.cw[c] || 64;
+            c++;
+        }
+        let c2 = c, x2 = x;
+        while (x2 < sl + W) {
+            x2 += sh.cw[c2] || 64;
+            c2++;
+        }
+        const n = { r0: Math.max(nb.r, Math.floor(r / 10) * 10 - 10), r1: Math.ceil((r2 + 1) / 10) * 10 + 10, c0: Math.max(nb.c, Math.floor(c / 5) * 5 - 5), c1: Math.ceil((c2 + 1) / 5) * 5 + 5 };
+        if (pt !== null || pl !== null) {
+            pend.current = { t: pt !== null ? pt * zoom / 100 : null, l: pl !== null ? pl * zoom / 100 : null };
+            setBase(nb);
+        }
+        setView(v => v.r0 === n.r0 && v.r1 === n.r1 && v.c0 === n.c0 && v.c1 === n.c1 ? v : n);
+    };
+    useLayoutEffect(() => { const p = pend.current; if (!p)
+        return; const g = gr.current; if (p.t != null)
+        g.scrollTop = p.t; if (p.l != null)
+        g.scrollLeft = p.l; pend.current = null; }, [base]);
+    useEffect(() => { calcView(); window.addEventListener('resize', calcView); return () => window.removeEventListener('resize', calcView); }, [zoom, wb.active, sh.fz, sh.flt]);
+    const dragChart = (e, ch) => { e.preventDefault(); const sx = e.clientX - ch.x, sy = e.clientY - ch.y; const mv = ev => mut(s => { const c = (s.charts || []).find(k => k.id === ch.id); if (c) {
+        c.x = Math.max(0, ev.clientX - sx);
+        c.y = Math.max(0, ev.clientY - sy);
+    } }); const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
+    const typeChart = ch => mut(s => { const c = s.charts.find(k => k.id === ch.id); c.type = c.type === 'bar' ? 'line' : 'bar'; });
+    const delChart = async (ch) => { if (await askD('Grafik silinsin mi?'))
+        mut(s => { s.charts = s.charts.filter(k => k.id !== ch.id); }); };
+    const barVal = edit ? edit.t : raw(act.r, act.c);
+    return React.createElement("div", { className: "app" },
+        React.createElement("style", null, `@page{size:A4 ${pg.o};margin:${pg.m}mm}`),
+        React.createElement("input", { ref: fi, type: "file", accept: ".csv,.json,.txt", hidden: true, onChange: onFile }),
+        React.createElement("div", { className: "title" },
+            React.createElement("span", { className: "logo", "aria-hidden": true }, "\u25A6"),
+            React.createElement("button", { className: "qa", title: "Kaydet: \u00E7al\u0131\u015Fma kitab\u0131n\u0131 .json olarak indir", "aria-label": "Kaydet", onClick: A.jsonOut }, "\u2B73"),
+            React.createElement("span", { className: "tt" },
+                React.createElement("input", { className: "fname", size: Math.max(3, wb.name.length), "aria-label": "Dosya ad\u0131", value: wb.name, onChange: e => setWb({ ...wb, name: e.target.value }) }),
+                " - Tablo"),
+            React.createElement("span", { className: "sv", role: "status" }, st)),
+        React.createElement(Ribbon, { tab: tab, setTab: setTab, s: cs, A: A, zoom: zoom, grid: grid, pg: pg, fz: sh.fz || {} }),
+        React.createElement("div", { className: "fbar" },
+            React.createElement("input", { className: "namebox", "aria-label": "Ad kutusu", value: nbx !== null ? nbx : addr(act.r, act.c), onChange: e => setNbx(e.target.value.toUpperCase()), onBlur: () => setNbx(null), onFocus: e => e.target.select(), onKeyDown: e => { if (e.key === 'Enter') {
+                    const m = /^([A-Z]+)(\d+)$/.exec((nbx || '').trim());
+                    if (m && +m[2] > 0) {
+                        const c = colIdx(m[1]), r = +m[2] - 1;
+                        setSel({ a: { r, c }, f: { r, c } });
+                        setNbx(null);
+                        gr.current.focus();
+                    }
+                    else
+                        say('Geçersiz hücre adresi (örn. AB1200)');
+                }
+                else if (e.key === 'Escape') {
+                    setNbx(null);
+                    gr.current.focus();
+                } }, title: `Seçim: ${addr(R.r1, R.c1)}:${addr(R.r2, R.c2)}` }),
+            React.createElement("span", { className: "fbtn" },
+                React.createElement("button", { title: "\u0130ptal (Esc)", "aria-label": "\u0130ptal", disabled: !edit, onClick: () => setEdit(null) }, "\u2715"),
+                React.createElement("button", { title: "Onayla (Enter)", "aria-label": "Onayla", disabled: !edit, onClick: () => commit(1, 0) }, "\u2713")),
+            React.createElement("span", { className: "fx" }, "fx"),
+            React.createElement("input", { className: "fin", "aria-label": "Form\u00FCl \u00E7ubu\u011Fu", value: barVal, onChange: e => setEdit({ t: e.target.value, src: 'bar' }), onKeyDown: e => { if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commit(1, 0);
+                }
+                else if (e.key === 'Escape') {
+                    setEdit(null);
+                    gr.current.focus();
+                } } })),
+        React.createElement("div", { className: "gridwrap", ref: gr, tabIndex: 0, onKeyDown: onKey, onScroll: calcView, onCopy: e => { if (!edit) {
+                e.preventDefault();
+                doCopy(false, e.clipboardData);
+            } }, onCut: e => { if (!edit) {
+                e.preventDefault();
+                doCopy(true, e.clipboardData);
+            } }, onPaste: e => { if (edit)
+                return; e.preventDefault(); const t = e.clipboardData.getData('text/plain'); clip && clip.text === t ? pasteInt() : pasteText(t); } },
+            React.createElement("table", { className: grid ? '' : 'nogrid', style: { zoom: zoom / 100, width: tw } },
+                React.createElement("colgroup", null,
+                    React.createElement("col", { style: { width: 42 } }),
+                    segs.map((g, i) => React.createElement("col", { key: i, style: { width: g.s || sh.cw[g.c] || 64 } }))),
+                React.createElement("thead", null,
+                    React.createElement("tr", null,
+                        React.createElement("th", { className: "corner", onClick: () => setSel({ a: { r: 0, c: 0 }, f: { r: Math.max(last, 49), c: Math.max(lastC, 9) } }), title: "T\u00FCm\u00FCn\u00FC se\u00E7" }),
+                        cellsOf('h', c => React.createElement("th", { key: c, className: 'ch' + (c >= R.c1 && c <= R.c2 ? ' hl' : '') + (c > lastC ? ' np' : ''), onClick: () => setSel({ a: { r: 0, c }, f: { r: Math.max(last, 49), c } }) },
+                            colName(c),
+                            sh.flt && sh.flt.c === c ? ' ▼' : '',
+                            React.createElement("span", { className: "rz", title: "S\u00FCr\u00FCkleyerek geni\u015Flet, \u00E7ift t\u0131klayarak s\u0131\u011Fd\u0131r", onPointerDown: e => resCol(e, c), onClick: e => e.stopPropagation(), onDoubleClick: e => { e.stopPropagation(); mut(s => { s.cw[c] = fitW(s, c); }); } }))))),
+                React.createElement("tbody", null, rowsOf(r => React.createElement("tr", { key: r, className: r > last ? 'np' : '', style: { height: sh.rh[r] || 20 } },
+                    React.createElement("th", { className: 'rh' + (r >= R.r1 && r <= R.r2 ? ' hl' : ''), onClick: () => setSel({ a: { r, c: 0 }, f: { r, c: Math.max(lastC, 9) } }) },
+                        r + 1,
+                        React.createElement("span", { className: "rzr", title: "S\u00FCr\u00FCkleyerek y\u00FCksekli\u011Fi ayarla, \u00E7ift t\u0131klayarak s\u0131f\u0131rla", onPointerDown: e => resRow(e, r), onClick: e => e.stopPropagation(), onDoubleClick: e => { e.stopPropagation(); mut(s => { delete s.rh[r]; }); } })),
+                    cellsOf(r, c => {
+                        const x = sh.cells[r + ',' + c], s = x?.s || {}, v = get(r, c), isA = r === act.r && c === act.c, inR = r >= R.r1 && r <= R.r2 && c >= R.c1 && c <= R.c2, err = typeof v === 'string' && v[0] === '#';
+                        const today = typeof x?.v === 'string' && /^=TODAY\(/i.test(x.v);
+                        let sw = null;
+                        if (typeof v === 'string' && v !== '' && !err && !s.wrap && (s.al || 'left') === 'left' && !(isA && edit)) {
+                            const w0 = sh.cw[c] || 64;
+                            let w = w0;
+                            for (let k = c + 1; k < c + 40 && get(r, k) === ''; k++)
+                                w += sh.cw[k] || 64;
+                            if (w > w0)
+                                sw = w;
+                        }
+                        const lk = x && x.link, fzr = sh.fz && sh.fz.r && r === 0, fzc = sh.fz && sh.fz.c && c === 0;
+                        const stl = { fontWeight: s.b ? 700 : undefined, fontStyle: s.i ? 'italic' : undefined, textDecoration: s.u ? 'underline' : undefined, fontSize: s.fs ? s.fs * 4 / 3 : undefined, fontFamily: s.ff, color: s.color, background: s.fill,
+                            textAlign: s.al || (err ? 'center' : typeof v === 'number' ? 'right' : 'left'), verticalAlign: s.va || 'bottom', border: s.bd ? '1px solid #000' : undefined, boxShadow: inR && !isA ? 'inset 0 0 0 999px rgba(33,115,70,.16)' : undefined, ...(sw ? { zIndex: 1 } : {}), ...(lk && !s.color ? { color: '#0563C1', textDecoration: 'underline' } : {}), ...(fzr || fzc ? { position: 'sticky', top: fzr ? 20 : undefined, left: fzc ? 42 : undefined, zIndex: fzr && fzc ? 4 : 2, background: s.fill || '#fff' } : {}) };
+                        return React.createElement("td", { key: c, id: `c${r}_${c}`, className: (isA ? 'act ' : '') + (r > last || c > lastC ? 'np' : ''), style: stl, title: x && x.note ? x.note : lk ? 'Ctrl+tıklayın: ' + lk : undefined, onClick: e => { if ((e.ctrlKey || e.metaKey) && lk)
+                                window.open(lk, '_blank', 'noopener,noreferrer'); }, onMouseDown: e => down(e, r, c), onMouseEnter: () => drag.current && setSel(p => ({ a: p.a, f: { r, c } })), onDoubleClick: () => setEdit({ t: raw(r, c), src: 'cell' }) },
+                            isA && edit?.src === 'cell' ? React.createElement("input", { className: "ed", style: { width: `max(100%, ${edit.t.length + 2}ch)`, maxWidth: '70vw' }, autoFocus: true, value: edit.t, onChange: e => setEdit({ t: e.target.value, src: 'cell' }), onFocus: e => e.target.setSelectionRange(e.target.value.length, e.target.value.length), "aria-label": "H\u00FCcre d\u00FCzenle" })
+                                : React.createElement("div", { className: "cv", style: s.wrap ? { whiteSpace: 'normal', overflow: 'visible', wordBreak: 'break-word' } : sw ? { width: sw - 6 } : undefined }, v === '' ? '' : fmtVal(v, s.nf, today)),
+                            x && x.note && React.createElement("span", { className: "nt" }));
+                    }))))),
+            (sh.charts || []).map(ch => React.createElement(Chart, { key: ch.id, ch: ch, get: get, onDrag: dragChart, onType: typeChart, onDel: delChart }))),
+        React.createElement("div", { className: "sheets" },
+            React.createElement("div", { className: "stabs" }, wb.sheets.map((s, i) => React.createElement("button", { key: i, className: i === wb.active ? 'on' : '', onClick: () => { setEdit(null); setWb({ ...wb, active: i }); setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }); }, onDoubleClick: sheetOp.ren }, s.name))),
+            React.createElement("button", { title: "Yeni sayfa ekle", onClick: sheetOp.add }, "\uFF0B"),
+            React.createElement("span", { className: "sp" }),
+            React.createElement("button", { title: "Sayfay\u0131 yeniden adland\u0131r", onClick: sheetOp.ren }, "Yeniden adland\u0131r"),
+            React.createElement("button", { title: "Sayfay\u0131 kopyala", onClick: sheetOp.dup }, "Kopyala"),
+            React.createElement("button", { title: "Sayfay\u0131 sil", onClick: sheetOp.del }, "Sil")),
+        React.createElement("div", { className: "status" },
+            React.createElement("span", null, edit ? 'Düzenle' : 'Hazır'),
+            React.createElement("span", { className: "sp" }),
+            cnt > 0 && React.createElement("span", null,
+                "Say: ",
+                cnt,
+                num > 0 && React.createElement(React.Fragment, null,
+                    " \u00A0 Toplam: ",
+                    +sum.toPrecision(12),
+                    " \u00A0 Ortalama: ",
+                    +(sum / num).toPrecision(8))),
+            React.createElement("button", { className: "zb", title: "Uzakla\u015Ft\u0131r", "aria-label": "Uzakla\u015Ft\u0131r", onClick: () => setZoom(z => Math.max(50, z - 25)) }, "\u2212"),
+            React.createElement("input", { type: "range", className: "zr", min: "50", max: "200", step: "25", value: zoom, onChange: e => setZoom(+e.target.value), "aria-label": "Yak\u0131nla\u015Ft\u0131rma" }),
+            React.createElement("button", { className: "zb", title: "Yak\u0131nla\u015Ft\u0131r", "aria-label": "Yak\u0131nla\u015Ft\u0131r", onClick: () => setZoom(z => Math.min(200, z + 25)) }, "+"),
+            React.createElement("span", null,
+                "%",
+                zoom)),
+        dlg && React.createElement("div", { className: "mod", onKeyDown: e => { if (e.key === 'Escape')
+                dNo(); } },
+            React.createElement("div", { className: "modc", role: "dialog", "aria-modal": "true", "aria-label": dlg.msg },
+                React.createElement("p", null, dlg.msg),
+                dlg.input && React.createElement("input", { autoFocus: true, value: dlg.val, "aria-label": dlg.msg, onChange: e => setDlg({ ...dlg, val: e.target.value }), onKeyDown: e => { if (e.key === 'Enter')
+                        dOk(); } }),
+                React.createElement("div", { className: "mr" },
+                    React.createElement("button", { onClick: dNo }, "\u0130ptal"),
+                    React.createElement("button", { className: "pri", autoFocus: !dlg.input, onClick: dOk }, "Tamam")))),
+        toast && React.createElement("div", { className: "toast", role: "alert" }, toast));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+<script src="./auth.js" defer></script>
+<script src="./neurons-usage.js" defer></script></body></html>

@@ -1,0 +1,21 @@
+name = "solaris-ai"
+main = "worker/index.mjs"
+compatibility_date = "2026-12-03"
+workers_dev = true
+
+[vars]
+SOLARIS_AI_MODEL = "qwen3:4b"
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "solaris-auth"
+database_id = "998dd5bb-85ef-4413-8db5-e060e045141d"
+migrations_dir = "migrations"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/healthz"]

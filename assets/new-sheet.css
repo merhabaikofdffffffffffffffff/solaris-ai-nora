@@ -1,0 +1,337 @@
+.ns-app {
+  --ns-green: #217346;
+  --ns-green-dark: #185c37;
+  --ns-line: #d4d4d4;
+  --ns-soft: #f3f3f3;
+  --ns-muted: #666;
+  display: none;
+  position: relative;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: #242424;
+  background: #fff;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font: 12px/1.25 "Segoe UI", Arial, sans-serif;
+}
+#view-sheet.sheet-live > .ns-app { display: flex !important; }
+#view-sheet.sheet-live { position: relative; height: 100%; min-height: 0; overflow: hidden; }
+.app:has(#view-sheet.sheet-live) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  background: #fff;
+}
+.app:has(#view-sheet.sheet-live) > .rail,
+.app:has(#view-sheet.sheet-live) > .topbar { display: none !important; }
+.app:has(#view-sheet.sheet-live) > .stage {
+  grid-column: 1;
+  grid-row: 1;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+}
+.ns-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 3px 12px;
+  border-bottom: 1px solid #dedede;
+  background: #f1f1f4;
+  flex-wrap: nowrap;
+}
+.ns-autosave { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; color: #555; font-size: 10px; white-space: nowrap; }
+.ns-autosave input { width: 26px; height: 14px; margin: 0; accent-color: var(--ns-green); }
+.ns-quick-save { width: 25px; min-height: 24px !important; padding: 0 !important; color: var(--ns-green) !important; font-size: 16px !important; }
+.ns-title-group { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ns-title {
+  width: 94px;
+  padding: 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #282828;
+  font: 13px "Segoe UI", Arial, sans-serif;
+}
+.ns-title:hover, .ns-title:focus { border-color: #bcbcbc; background: #fff; outline: none; }
+.ns-excel-label { color: #555; white-space: nowrap; }
+.ns-saved { margin-right: auto; color: #777; font-size: 11px; white-space: nowrap; }
+.ns-head-actions { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.ns-head button, .ns-head .ns-file-label,
+.ns-toolbar button, .ns-toolbar select, .ns-toolbar input,
+.ns-tabbar button, .ns-sheetbar button { font: inherit; color: #333; }
+.ns-head-actions button, .ns-file-label {
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ns-head-actions button:hover, .ns-file-label:hover { border-color: #c9c9c9; background: #e5e5e8; }
+.ns-head-actions .ns-primary { border-color: var(--ns-green); background: var(--ns-green); color: #fff; }
+.ns-head-actions .ns-primary:hover { background: var(--ns-green-dark); }
+.ns-find {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 210px;
+  max-width: 21vw;
+  height: 26px;
+  padding: 4px 9px;
+  border: 1px solid #cfcfcf;
+  border-radius: 4px;
+  background: #fff;
+  color: #333;
+}
+.ns-file-label { position: relative; overflow: hidden; border: 1px solid #d2d2d2; background: #fff; }
+.ns-file-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.ns-tabbar {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 31px;
+  padding: 0 7px;
+  border-bottom: 1px solid #dedede;
+  background: #f1f1f4;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ns-tabbar button {
+  position: relative;
+  min-width: 45px;
+  height: 31px;
+  padding: 0 11px;
+  border: 0;
+  background: transparent;
+  color: #333;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ns-tabbar button:hover { background: #e1e1e5; }
+.ns-tabbar button.active { color: var(--ns-green); font-weight: 600; background: #fff; }
+.ns-tabbar button.active::after {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 2px;
+  background: var(--ns-green);
+  content: "";
+}
+.ns-toolbar {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 112px;
+  max-height: 112px;
+  padding: 4px 6px 2px;
+  border-bottom: 1px solid #d6d6d6;
+  background: #fff;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.ns-group {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  min-width: max-content;
+  padding: 0 7px 2px;
+  border-right: 1px solid #e1e1e1;
+  white-space: nowrap;
+}
+.ns-group:last-child { border-right: 0; }
+.ns-group-body { display: flex; flex: 1; align-items: center; justify-content: center; gap: 4px; }
+.ns-group-body.ns-group-body-column { flex-direction: column; gap: 2px; }
+.ns-group-label { color: #555; font-size: 10px; text-align: center; }
+.ns-ribbon-btn {
+  display: inline-flex;
+  flex: 0 0 50px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  max-width: 78px;
+  height: 68px;
+  padding: 3px 4px !important;
+  border: 1px solid transparent !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  color: #333 !important;
+  font-size: 11px !important;
+  white-space: normal;
+  text-align: center;
+  cursor: pointer;
+}
+.ns-ribbon-btn:hover { border-color: #cddfd3 !important; background: #eef5f0 !important; }
+.ns-ribbon-btn:active { background: #dbeae0 !important; }
+.ns-ribbon-btn .ns-glyph { font-size: 19px; line-height: 1; }
+.ns-ribbon-btn > span:last-child { display: block; max-width: 70px; white-space: normal; overflow-wrap: anywhere; line-height: 1.08; text-align: center; }
+.ns-ribbon-btn.ns-large { flex-basis: 56px; min-width: 54px; height: 73px; }
+.ns-ribbon-btn.ns-large .ns-glyph { font-size: 25px; }
+.ns-toolbar .ns-font-select { width: 126px; }
+.ns-toolbar .ns-size-select { width: 48px; }
+.ns-toolbar select {
+  width: auto;
+  height: 24px;
+  padding: 2px 5px;
+  border: 1px solid #c9c9c9;
+  border-radius: 3px;
+  background: #fff;
+  font-size: 11px;
+}
+.ns-toolbar select[data-action="cell-style"] { width: 118px; }
+.ns-toolbar input[type="color"] {
+  width: 24px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid #c8c8c8;
+  border-radius: 2px;
+  background: #fff;
+  cursor: pointer;
+}
+.ns-inline-row { display: flex; align-items: center; gap: 2px; }
+.ns-toolbar .ns-inline-row button {
+  flex: 0 0 auto;
+  min-width: 25px;
+  height: 23px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+}
+.ns-toolbar .ns-inline-row button:hover { border-color: #c9c9c9; background: #f2f2f2; }
+.ns-toolbar .ns-inline-row button.is-active { background: #e2eee6; color: var(--ns-green); }
+.ns-toolbar .ns-inline-row label { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px; }
+.ns-toolbar .ns-zoom-label { display: flex; align-items: center; gap: 5px; font-size: 10px; }
+.ns-toolbar input[type="range"] { width: 90px; accent-color: var(--ns-green); }
+.ns-formula-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 8px;
+  border-bottom: 1px solid #cfcfcf;
+  background: #f7f7f7;
+}
+.ns-namebox {
+  width: 82px;
+  height: 24px;
+  padding: 3px 7px;
+  border: 1px solid #c8c8c8;
+  border-radius: 2px;
+  background: #fff;
+  text-align: left;
+}
+.ns-formula-action { width: 20px; height: 22px; padding: 0; border: 0; background: transparent; color: #666; font-size: 15px; line-height: 1; }
+.ns-formula-action:hover { color: var(--ns-green); background: #eaf2ed; }
+.ns-fx { padding: 0 5px; color: #555; font: italic 600 14px Georgia, serif; }
+.ns-formula {
+  flex: 1;
+  min-width: 80px;
+  height: 24px;
+  padding: 3px 8px;
+  border: 1px solid #c8c8c8;
+  border-radius: 2px;
+  background: #fff;
+  color: #222;
+}
+.ns-grid-wrap { flex: 1; min-height: 120px; overflow: auto; background: #fff; outline: 0; }
+.ns-grid { width: max-content; min-width: 100%; border-collapse: collapse; table-layout: fixed; font: 12px "Aptos Narrow", Calibri, "Segoe UI", Arial, sans-serif; }
+.ns-grid th, .ns-grid td {
+  box-sizing: border-box;
+  min-width: 52px;
+  max-width: 360px;
+  height: 25px;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 1px solid #e4e4e4;
+  white-space: nowrap;
+}
+.ns-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 25px;
+  min-width: 52px;
+  background: #f3f3f3;
+  color: #444;
+  font-weight: 400;
+  text-align: center;
+  user-select: none;
+}
+.ns-grid .ns-corner, .ns-grid .ns-rowhead { min-width: 38px; width: 38px; }
+.ns-grid .ns-corner { position: sticky; left: 0; z-index: 5; background: #f1f1f1; }
+.ns-grid .ns-rowhead { position: sticky; left: 0; z-index: 2; background: #f3f3f3; color: #555; text-align: center; font-weight: 400; user-select: none; }
+.ns-grid td { background: #fff; color: #222; cursor: cell; outline: 0; }
+.ns-grid td:hover { background: #f7fbf8; }
+.ns-grid td.ns-selected { position: relative; z-index: 1; outline: 2px solid var(--ns-green); outline-offset: -2px; }
+.ns-grid td.ns-in-range { background: #e2eee6; }
+.ns-grid td[contenteditable="true"] { z-index: 4; min-width: 52px; overflow: visible; outline: 2px solid var(--ns-green); outline-offset: -2px; white-space: pre; }
+.ns-grid-wrap.ns-no-grid .ns-grid td, .ns-grid-wrap.ns-no-grid .ns-grid th { border-color: transparent; }
+.ns-grid-wrap.ns-freeze .ns-grid tbody tr:first-child td { position: sticky; top: 25px; z-index: 2; }
+.ns-grid .ns-note { position: relative; }
+.ns-grid .ns-note::after { content: ""; position: absolute; top: 0; right: 0; border-top: 7px solid #c43d32; border-left: 7px solid transparent; }
+.ns-sheetbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 29px;
+  padding: 1px 9px;
+  border-top: 1px solid #d4d4d4;
+  background: #f2f2f2;
+  overflow-x: auto;
+}
+.ns-sheet-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ns-sheet-tab { height: 26px; padding: 4px 14px !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 3px 3px 0 0 !important; background: transparent !important; white-space: nowrap; }
+.ns-sheet-tab:hover { background: #e7e7e7 !important; }
+.ns-sheet-tab.active { border-bottom-color: var(--ns-green) !important; background: #fff !important; color: var(--ns-green) !important; font-weight: 600; }
+.ns-sheet-add { width: 27px; height: 26px; padding: 0 !important; border: 0 !important; background: transparent !important; color: #555 !important; font-size: 19px !important; }
+.ns-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; padding: 2px 9px; background: #f3f3f3; color: #555; font-size: 10px; }
+.ns-status-right { display: flex; align-items: center; gap: 7px; }
+.ns-status input[type="range"] { width: 82px; height: 14px; accent-color: #777; }
+.ns-status label { display: inline-flex; align-items: center; gap: 5px; }
+.ns-chart-modal[hidden] { display: none !important; }
+.ns-chart-modal { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: #20212466; }
+.ns-chart-card { width: min(620px, 95%); padding: 14px; border: 1px solid #d0d0d0; border-radius: 5px; background: #fff; box-shadow: 0 10px 32px #0003; }
+.ns-chart-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ns-chart-head button { padding: 5px 10px; border: 1px solid #ccc; border-radius: 3px; background: #fff; cursor: pointer; }
+.ns-chart-svg { display: block; width: 100%; height: auto; min-height: 220px; }
+.ns-chart-note { margin: 6px 0 0; color: #666; font-size: 12px; }
+@media (max-width: 760px) {
+  .ns-head { gap: 4px; padding: 3px 5px; }
+  .ns-title { width: 72px; }
+  .ns-excel-label, .ns-saved { display: none; }
+  .ns-find { width: 110px; max-width: 25vw; }
+  .ns-head-actions { gap: 1px; }
+  .ns-head-actions button, .ns-file-label { padding: 4px 5px; font-size: 10px; }
+  .ns-toolbar { min-height: 84px; max-height: 84px; }
+  .ns-group { padding: 0 5px 2px; }
+  .ns-grid th, .ns-grid td { min-width: 52px; }
+  .ns-grid thead th { min-width: 52px; }
+  .ns-grid .ns-corner, .ns-grid .ns-rowhead { min-width: 34px; width: 34px; }
+  .ns-status-right { gap: 4px; }
+  .ns-status input[type="range"] { width: 54px; }
+}
+@media (max-width: 560px) {
+  .ns-find, #ns-undo, #ns-redo { display: none; }
+  .ns-title { width: 68px; }
+  .ns-head-actions { gap: 1px; }
+  .ns-tabbar button { padding: 0 8px; }
+}
