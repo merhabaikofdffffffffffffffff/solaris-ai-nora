@@ -1,4 +1,4 @@
-/* Search DuckDuckGo through Jina Reader; playback stays in official YouTube/Spotify embeds. */
+/* Search YouTube and Spotify through Jina Reader; playback stays in official embeds. */
 (() => {
   'use strict';
 
@@ -14,8 +14,8 @@
     'Sonuçlar burada gösterilecek.', 'Şarkı adı yazıp ara veya bir YouTube/Spotify bağlantısı yapıştır.',
     'Bir şarkı adı yazıp ara; gerçek sonuçlar listede görünür.',
     'Bir sonucu seç; desteklenen YouTube veya Spotify içeriği bu sayfadaki oynatıcıda açılır.',
-    'Arama, Jina Reader üzerinden DuckDuckGo’dan sonuç alır. Ücretsiz aramanın istek sınırı vardır.',
-    'Arama sorgusu DuckDuckGo’ya gönderilir; bulunan sonuçlar doğrudan listelenir.',
+    'Arama, Jina Reader üzerinden YouTube ve Spotify’dan sonuç alır. Ücretsiz aramanın istek sınırı vardır.',
+    'Arama sorgusu YouTube veya Spotify aramasına gönderilir; bulunan sonuçlar doğrudan listelenir.',
     'Arama sonuçları listeleniyor...', 'Web arama sonuçları gösteriliyor.',
     'Web arama sonuçları gösteriliyor.',
     'YouTube veya Spotify oynatma, kaynağın gömme, hesap ve bölge koşullarına bağlıdır. Bazı içerikler gömülü oynatılamayabilir.',
@@ -86,8 +86,8 @@
             <li>Şarkı adını yazıp ara; gerçek YouTube/Spotify sonuçları listelensin.</li>
             <li>Bir sonuç seç; desteklenen parça bu sayfadaki oynatıcıda açılır.</li>
           </ol>
-          <p class="hint">Arama, Jina Reader üzerinden DuckDuckGo’dan gerçek sonuçlar alır; Gemini en uygun eşleşmeleri seçip sıralar.</p>
-          <p class="hint">Arama sorgusu DuckDuckGo’ya; sonuç başlıkları, açıklamaları ve bağlantıları Gemini’ye gönderilir. Gemini yalnızca bulunan bağlantıları sıralar. YouTube/Spotify gömme ve hesap koşulları geçerlidir.</p>
+          <p class="hint">Arama, Jina Reader üzerinden YouTube ve Spotify’ın gerçek sonuçlarını listeler.</p>
+          <p class="hint">Arama sorgusu seçtiğin kaynağa gönderilir. YouTube/Spotify gömme ve hesap koşulları geçerlidir.</p>
           <p class="hint">Buraya bir Spotify veya YouTube bağlantısı yapıştırarak da doğrudan açabilirsin.</p>
         </aside>
       </div>
@@ -371,27 +371,67 @@
     return true;
   }
 
+  async function searchMusicSource(query, source, signal) {
+    const encoded = encodeURIComponent(query);
+    const target = source === 'youtube'
+      ? `http://www.youtube.com/results?search_query=${encoded}`
+      : `http://open.spotify.com/search/${encoded}`;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', abort, { once: true });
+    }
+    const timer = setTimeout(abort, 18000);
+    try {
+      const response = await fetch(`https://r.jina.ai/${target}`, {
+        headers: { Accept: 'text/plain' },
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error(`Arama kaynağı yanıt vermedi (${response.status}).`);
+      const body = (await response.text()).slice(0, 100000);
+      const pattern = source === 'youtube'
+        ? /^\s*###\s+\[([^\]]{1,300})\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/gm
+        : /^\s*\[([^\]]{1,300})\]\((https?:\/\/open\.spotify\.com\/[^)\s]+)(?:\s+"[^"]*")?\)/gim;
+      const results = [], seen = new Set();
+      for (const match of body.matchAll(pattern)) {
+        const title = match[1].replace(/&amp;/g, '&').replace(/\\([\\`*_{}\[\]()#+.!|>~-])/g, '$1').trim();
+        const url = match[2].replace(/&amp;/g, '&');
+        const youtubeId = parseYouTubeVideo(url);
+        const spotify = parseSpotifyResource(url);
+        if (!title || (source === 'youtube' ? !youtubeId : !spotify)) continue;
+        const key = youtubeId ? `youtube:${youtubeId}` : `spotify:${spotify.type}:${spotify.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+          title,
+          artist: '',
+          platform: source === 'youtube' ? 'YouTube' : 'Spotify',
+          url: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : `https://open.spotify.com/${spotify.type}/${spotify.id}`,
+          description: ''
+        });
+        if (results.length >= 8) break;
+      }
+      return results;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', abort);
+    }
+  }
+
   async function searchSongs(query) {
-    if (typeof window.localWebSearch !== 'function') throw new Error('Web arama motoru yüklenemedi. Sayfayı yenile.');
     const source = sourceSelect.value;
-    const q = source === 'youtube' ? `${query} official music video YouTube` : source === 'spotify' ? `${query} Spotify track` : `${query} song YouTube Spotify`;
-    const hits = await window.localWebSearch(q, { maxResults: 12 });
-    const seen = new Set();
-    const candidates = hits.filter(hit => {
-      const youtube = Boolean(parseYouTubeVideo(hit.url));
-      const spotify = Boolean(parseSpotifyResource(hit.url));
-      const platformOK = source === 'youtube' ? youtube : source === 'spotify' ? spotify : youtube || spotify;
-      const key = youtube ? `youtube:${parseYouTubeVideo(hit.url)}` : spotify ? `spotify:${parseSpotifyResource(hit.url).type}:${parseSpotifyResource(hit.url).id}` : hit.url;
-      if (!platformOK || seen.has(key)) return false;
-      seen.add(key); return true;
-    }).slice(0, 12).map(hit => ({
-      title: hit.title,
-      artist: hit.snippet,
-      platform: parseYouTubeVideo(hit.url) ? 'YouTube' : 'Spotify',
-      url: hit.url,
-      description: hit.snippet
+    const sources = source === 'all' ? ['youtube', 'spotify'] : [source];
+    const tasks = await Promise.allSettled(sources.map(item => {
+      const q = item === 'youtube' ? `${query} official music video` : query;
+      return searchMusicSource(q, item);
     }));
-    return candidates;
+    const candidates = tasks.flatMap(task => task.status === 'fulfilled' ? task.value : []);
+    if (!candidates.length) {
+      const failed = tasks.find(task => task.status === 'rejected');
+      if (failed) throw failed.reason;
+    }
+    return candidates.slice(0, 12);
   }
   button.onclick = async () => {
     if (searching) return;
