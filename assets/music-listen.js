@@ -1,4 +1,4 @@
-/* Search YouTube and Spotify through Jina Reader; playback stays in official embeds. */
+/* Search YouTube and Spotify with DuckDuckGo Lite; playback stays in official embeds. */
 (() => {
   'use strict';
 
@@ -14,9 +14,10 @@
     'Sonuçlar burada gösterilecek.', 'Şarkı adı yazıp ara veya bir YouTube/Spotify bağlantısı yapıştır.',
     'Bir şarkı adı yazıp ara; gerçek sonuçlar listede görünür.',
     'Bir sonucu seç; desteklenen YouTube veya Spotify içeriği bu sayfadaki oynatıcıda açılır.',
-    'Arama, Jina Reader üzerinden YouTube ve Spotify’dan sonuç alır. Ücretsiz aramanın istek sınırı vardır.',
-    'Arama sorgusu YouTube veya Spotify aramasına gönderilir; bulunan sonuçlar doğrudan listelenir.',
-    'Arama sonuçları listeleniyor...', 'Web arama sonuçları gösteriliyor.',
+    'Arama, DuckDuckGo Lite üzerinden YouTube ve Spotify sonuçlarını bulur. Ücretsiz aramanın istek sınırı vardır.',
+    'Arama DuckDuckGo Lite üzerinden yapılır ve sonuçlar seçtiğin platforma göre filtrelenir.',
+    'DuckDuckGo Lite araması yüklenemedi. Sayfayı yenileyip tekrar dene.',
+    'Arama sonuçları listeleniyor...', 'DuckDuckGo arama sonuçları gösteriliyor.',
     'Web arama sonuçları gösteriliyor.',
     'YouTube veya Spotify oynatma, kaynağın gömme, hesap ve bölge koşullarına bağlıdır. Bazı içerikler gömülü oynatılamayabilir.',
     'Buraya bir Spotify veya YouTube bağlantısı yapıştırarak da doğrudan açabilirsin.',
@@ -86,8 +87,8 @@
             <li>Şarkı adını yazıp ara; gerçek YouTube/Spotify sonuçları listelensin.</li>
             <li>Bir sonuç seç; desteklenen parça bu sayfadaki oynatıcıda açılır.</li>
           </ol>
-          <p class="hint">Arama, Jina Reader üzerinden YouTube ve Spotify’ın gerçek sonuçlarını listeler.</p>
-          <p class="hint">Arama sorgusu seçtiğin kaynağa gönderilir. YouTube/Spotify gömme ve hesap koşulları geçerlidir.</p>
+          <p class="hint">Şarkı araması DuckDuckGo Lite üzerinden yapılır; sonuçlar YouTube veya Spotify olarak filtrelenir.</p>
+          <p class="hint">YouTube/Spotify gömme ve hesap koşulları geçerlidir.</p>
           <p class="hint">Buraya bir Spotify veya YouTube bağlantısı yapıştırarak da doğrudan açabilirsin.</p>
         </aside>
       </div>
@@ -372,61 +373,49 @@
   }
 
   async function searchMusicSource(query, source, signal) {
-    const encoded = encodeURIComponent(query);
-    const target = source === 'youtube'
-      ? `http://www.youtube.com/results?search_query=${encoded}`
-      : `http://open.spotify.com/search/${encoded}`;
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    if (signal) {
-      if (signal.aborted) controller.abort();
-      else signal.addEventListener('abort', abort, { once: true });
+    if (typeof window.localWebSearch !== 'function') {
+      throw new Error('DuckDuckGo Lite araması yüklenemedi. Sayfayı yenileyip tekrar dene.');
     }
-    const timer = setTimeout(abort, 18000);
-    try {
-      const response = await fetch(`https://r.jina.ai/${target}`, {
-        headers: { Accept: 'text/plain' },
-        signal: controller.signal
+    const hits = await window.localWebSearch(query, { maxResults: 12, signal });
+    const results = [], seen = new Set();
+    for (const hit of hits) {
+      const youtubeId = parseYouTubeVideo(hit.url);
+      const spotify = parseSpotifyResource(hit.url);
+      if (source === 'youtube' ? !youtubeId : !spotify) continue;
+      const key = youtubeId ? `youtube:${youtubeId}` : `spotify:${spotify.type}:${spotify.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({
+        title: hit.title,
+        artist: '',
+        platform: youtubeId ? 'YouTube' : 'Spotify',
+        url: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : `https://open.spotify.com/${spotify.type}/${spotify.id}`,
+        description: hit.snippet || ''
       });
-      if (!response.ok) throw new Error(`Arama kaynağı yanıt vermedi (${response.status}).`);
-      const body = (await response.text()).slice(0, 100000);
-      const pattern = source === 'youtube'
-        ? /^\s*###\s+\[([^\]]{1,300})\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/gm
-        : /^\s*\[([^\]]{1,300})\]\((https?:\/\/open\.spotify\.com\/[^)\s]+)(?:\s+"[^"]*")?\)/gim;
-      const results = [], seen = new Set();
-      for (const match of body.matchAll(pattern)) {
-        const title = match[1].replace(/&amp;/g, '&').replace(/\\([\\`*_{}\[\]()#+.!|>~-])/g, '$1').trim();
-        const url = match[2].replace(/&amp;/g, '&');
-        const youtubeId = parseYouTubeVideo(url);
-        const spotify = parseSpotifyResource(url);
-        if (!title || (source === 'youtube' ? !youtubeId : !spotify)) continue;
-        const key = youtubeId ? `youtube:${youtubeId}` : `spotify:${spotify.type}:${spotify.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        results.push({
-          title,
-          artist: '',
-          platform: source === 'youtube' ? 'YouTube' : 'Spotify',
-          url: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : `https://open.spotify.com/${spotify.type}/${spotify.id}`,
-          description: ''
-        });
-        if (results.length >= 8) break;
-      }
-      return results;
-    } finally {
-      clearTimeout(timer);
-      if (signal) signal.removeEventListener('abort', abort);
+      if (results.length >= 8) break;
     }
+    return results;
   }
 
   async function searchSongs(query) {
     const source = sourceSelect.value;
     const sources = source === 'all' ? ['youtube', 'spotify'] : [source];
     const tasks = await Promise.allSettled(sources.map(item => {
-      const q = item === 'youtube' ? `${query} official music video` : query;
-      return searchMusicSource(q, item);
+      const searchQuery = item === 'youtube'
+        ? `${query} official music video YouTube`
+        : `${query} Spotify track`;
+      return searchMusicSource(searchQuery, item);
     }));
-    const candidates = tasks.flatMap(task => task.status === 'fulfilled' ? task.value : []);
+    const resultLists = tasks.map(task => task.status === 'fulfilled' ? task.value : []);
+    let candidates;
+    if (source === 'all') {
+      candidates = [];
+      for (let i = 0; i < Math.max(...resultLists.map(list => list.length)); i++) {
+        for (const list of resultLists) if (list[i]) candidates.push(list[i]);
+      }
+    } else {
+      candidates = resultLists.flat();
+    }
     if (!candidates.length) {
       const failed = tasks.find(task => task.status === 'rejected');
       if (failed) throw failed.reason;
@@ -475,7 +464,7 @@
         resultsHost.append(empty);
         setMessage('Sonuç bulunamadı. Başka bir şarkı adıyla dene.', true);
       } else {
-        setMessage('Web arama sonuçları gösteriliyor.');
+        setMessage('DuckDuckGo arama sonuçları gösteriliyor.');
       }
     } catch (error) {
       resultsHost.replaceChildren();
