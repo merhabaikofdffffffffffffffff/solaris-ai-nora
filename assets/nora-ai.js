@@ -166,7 +166,7 @@ Kurallar:
       const data = await response.json().catch(() => ({}));
       if (!response.ok) return null;
       const text = data?.choices?.[0]?.message?.content;
-      return typeof text === 'string' && text.trim() ? { text: text.trim(), engine: ENDPOINT.name, finishReason: data?.choices?.[0]?.finish_reason || null } : null;
+      return typeof text === 'string' && text.trim() ? { text: options.codeOutput ? text : text.trim(), engine: ENDPOINT.name, finishReason: data?.choices?.[0]?.finish_reason || null } : null;
     } finally { timed.cleanup(); }
   }
   async function trySimpleFallback(prompt, options) {
@@ -195,7 +195,7 @@ Kurallar:
       if (cloud) {
         let answer = cloud.text;
         let finishReason = cloud.finishReason;
-        for (let attempt = 0; options.codeOutput && finishReason === 'length' && attempt < 2; attempt++) {
+        for (let attempt = 0; options.codeOutput && finishReason === 'length' && attempt < 8; attempt++) {
           const continuation = await tryCloud([...cloudMessages, { role: 'assistant', content: answer }, { role: 'user', content: 'Yanıtın çıktı sınırında kesildi. Kaldığın noktadan devam et; önceki içeriği tekrarlama. Eksik kodu tamamla ve sözdizimini kapat.' }], options);
           if (!continuation) break;
           answer += continuation.text;
