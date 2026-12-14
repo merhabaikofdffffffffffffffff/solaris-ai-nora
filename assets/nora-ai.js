@@ -179,6 +179,17 @@ Kurallar:
       return text.length > 1 ? { text, engine: 'Pollinations Simple (NORA)' } : null;
     } finally { timed.cleanup(); }
   }
+  function removeRepeatedParagraphs(text) {
+    const seen = new Set();
+    return text.split(/(\n\s*\n)/).map((part) => {
+      if (!part.trim()) return part;
+      const key = part.toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim();
+      if (key.length < 60) return part;
+      if (seen.has(key)) return '';
+      seen.add(key);
+      return part;
+    }).join('').replace(/\n{3,}/g, '\n\n').trim();
+  }
   async function askAI(messages, options = {}) {
     if (options.signal?.aborted) throw new DOMException('İstek durduruldu.', 'AbortError');
     const history = Array.isArray(messages) ? messages.filter((m) => m && typeof m.content === 'string').slice(-10) : [{ role: 'user', content: String(messages || '') }];
@@ -201,6 +212,7 @@ Kurallar:
           answer += continuation.text;
           finishReason = continuation.finishReason;
         }
+        if (options.codeOutput) answer = removeRepeatedParagraphs(answer);
         return { ...cloud, text: answer, complete: finishReason !== 'length', truncated: finishReason === 'length' };
       }
       if (options.codeOutput) throw new Error('Kod yanıtı için NORA bulut motoruna ulaşılamadı.');

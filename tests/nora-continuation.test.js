@@ -32,7 +32,7 @@ test('continues code output up to eight times and preserves exact chunk whitespa
   const requests = [];
   const ai = loadNora(responses, requests);
   const result = await ai.askAI([{ role: 'user', content: 'Write a complete JavaScript function.' }], { codeOutput: true, maxOutputTokens: 8192 });
-  assert.equal(result.text, 'function main() {\n  return 42;\n}\n// done\n');
+  assert.equal(result.text, 'function main() {\n  return 42;\n}\n// done');
   assert.equal(result.complete, true);
   assert.equal(result.truncated, false);
   assert.equal(requests.length, 4);
@@ -48,4 +48,13 @@ test('reports unresolved truncation after eight continuation attempts', async ()
   assert.equal(result.complete, false);
   assert.equal(result.truncated, true);
   assert.equal(result.text, 'chunk0chunk1chunk2chunk3chunk4chunk5chunk6chunk7chunk8');
+});
+
+test('removes identical repeated paragraphs from a repetitive code-mode response', async () => {
+  const repeated = 'Kodun tamamlanmasını bekliyordum, ancak kodun sonuna ulaştığım anda bir hata buldum.';
+  const requests = [];
+  const ai = loadNora([{ text: `${repeated}\n\n${repeated}\n\n${repeated}`, reason: 'stop' }], requests);
+  const result = await ai.askAI([{ role: 'user', content: 'Generate a complete software implementation.' }], { codeOutput: true });
+  assert.equal(result.text, repeated);
+  assert.equal(result.complete, true);
 });
