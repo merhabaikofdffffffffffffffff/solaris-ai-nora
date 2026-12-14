@@ -7,7 +7,7 @@
 (() => {
   'use strict';
 
-  const TIMEOUT_MS = 20000;
+  const TIMEOUT_MS = 90000;
   const SYSTEM_PROMPT = `Sen "NORA" adında Türkçe konuşan, yardımsever ve samimi bir yapay zekasın.
 Kurallar:
 - Kullanıcının dilinde yanıt ver; aksi belirtilmedikçe Türkçe kullan.
@@ -145,9 +145,9 @@ Kurallar:
     }
   }
 
-  function makeTimedSignal(externalSignal) {
+  function makeTimedSignal(externalSignal, timeoutMs = TIMEOUT_MS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error('NORA AI zaman aşımına uğradı.')), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(new Error('NORA AI zaman aşımına uğradı.')), timeoutMs);
     const abort = () => controller.abort(externalSignal?.reason);
     if (externalSignal) {
       if (externalSignal.aborted) abort();
@@ -155,18 +155,18 @@ Kurallar:
     }
     return { signal: controller.signal, cleanup() { clearTimeout(timer); externalSignal?.removeEventListener('abort', abort); } };
   }
-  async function tryCloud(messages, options) {
-    const timed = makeTimedSignal(options.signal);
+  async function tryCloud(messages, options = {}) {
+    const timed = makeTimedSignal(options.signal, options.timeoutMs || TIMEOUT_MS);
     try {
       const response = await fetch(ENDPOINT.url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: ENDPOINT.model, messages, temperature: 0.7, referrer: 'nora-ai-assistant' }),
+        body: JSON.stringify({ model: ENDPOINT.model, messages, temperature: 0.7, max_tokens: options.maxOutputTokens || 2048, referrer: 'nora-ai-assistant' }),
         signal: timed.signal,
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) return null;
       const text = data?.choices?.[0]?.message?.content;
-      return typeof text === 'string' && text.trim() ? { text: text.trim(), engine: ENDPOINT.name } : null;
+      return typeof text === 'string' && text.trim() ? { text: text.trim(), engine: ENDPOINT.name, finishReason: data?.choices?.[0]?.finish_reason || null } : null;
     } finally { timed.cleanup(); }
   }
   async function trySimpleFallback(prompt, options) {
@@ -191,8 +191,19 @@ Kurallar:
     if (summary) cloudMessages.push({ role: 'system', content: `Kullanıcının cihazı (otomatik algılandı):\n${summary}` });
     cloudMessages.push(...history.map((m) => ({ role: m.role === 'model' ? 'assistant' : m.role, content: m.content })));
     try {
-      const cloud = await tryCloud(cloudMessages, options);
-      if (cloud) return cloud;
+      let cloud = await tryCloud(cloudMessages, options);
+      if (cloud) {
+        let answer = cloud.text;
+        let finishReason = cloud.finishReason;
+        for (let attempt = 0; options.codeOutput && finishReason === 'length' && attempt < 2; attempt++) {
+          const continuation = await tryCloud([...cloudMessages, { role: 'assistant', content: answer }, { role: 'user', content: 'Yanıtın çıktı sınırında kesildi. Kaldığın noktadan devam et; önceki içeriği tekrarlama. Eksik kodu tamamla ve sözdizimini kapat.' }], options);
+          if (!continuation) break;
+          answer += continuation.text;
+          finishReason = continuation.finishReason;
+        }
+        return { ...cloud, text: answer, complete: finishReason !== 'length', truncated: finishReason === 'length' };
+      }
+      if (options.codeOutput) throw new Error('Kod yanıtı için NORA bulut motoruna ulaşılamadı.');
       const simple = await trySimpleFallback(`${SYSTEM_PROMPT}\n\nKullanıcı: ${prompt}\nNORA:`, options);
       if (simple) return simple;
     } catch (error) {
