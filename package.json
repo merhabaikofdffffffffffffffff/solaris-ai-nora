@@ -3,15 +3,19 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
+    "test": "node --test tests/*.test.mjs tests/*.test.js",
     "start": "node server.js",
+    "prestart": "npm run build:runtime",
+    "build:runtime": "esbuild src/browser-runtime.mjs --bundle --minify --format=iife --target=es2020 --outfile=assets/browser-runtime.bundle.js",
     "build:sheet": "esbuild assets/fortune-sheet-app.jsx --bundle --minify --format=iife --target=es2020 --outfile=assets/fortune-sheet-app.js",
-    "build:cloudflare": "node scripts/prepare-cloudflare.mjs",
+    "build:cloudflare": "npm run build:runtime && node scripts/prepare-cloudflare.mjs",
     "dev:cloudflare": "npm run build:cloudflare && wrangler dev",
     "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy"
   },
   "dependencies": {
     "@corbe30/fortune-excel": "2.3.5",
     "@fortune-sheet/react": "1.0.4",
+    "@webcontainer/api": "1.6.4",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

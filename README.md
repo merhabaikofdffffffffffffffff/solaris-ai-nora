@@ -17,3 +17,12 @@ npm start
 ```
 
 `npm run build:cloudflare` mevcut HTML ve asset dosyalarını `public/` klasörüne hazırlar. Tasarım ve modül dosyaları korunmuştur.
+
+
+## Tarayıcı içi Node.js araçları
+
+Kod çalıştırma, test veya dosya işlemi gerektiğinde NORA araçları kendisi seçer; ayrı terminal modu yoktur. `@webcontainer/api` ile Node.js/npm/npx ve proje dosyaları kullanıcının tarayıcısındaki ayrılmış sanal çalışma alanında çalışır. Windows `cmd.exe` veya PowerShell değildir; Solaris sayfası kullanıcının bilgisayarındaki komut satırına ya da dosyalarına erişmez. Solaris’in Worker’ına komut yürütme API’si eklenmemiştir.
+
+WebContainer’ı derlemek için `npm install` gerekir. `npm start` tarayıcı runtime dosyasını oluşturup yerel sayfayı başlatır; `npm run build:cloudflare` aynı dosyayı Cloudflare statik paketine ekler. `/_headers` dosyası WebContainer’ın istediği `Cross-Origin-Embedder-Policy: credentialless` ve `Cross-Origin-Opener-Policy: same-origin` başlıklarını sağlar. Komut özelliği güvenli bağlam/cross-origin isolation ve desteklenen masaüstü Chromium tabanlı tarayıcı gerektirir; Manus içi gömülü önizlemede bu başlıklar etkisiz kalabilir. Tarayıcı desteklemiyorsa NORA normal yanıt verir, komut çalıştırdığını iddia etmez.
+
+Çalışma alanı tarayıcı içinde kalır; komutlar `node`, `npm`, `npx` veya sınırlı dosya/klasör araçlarıyla yürür. Node işlemi en fazla 15 saniye, `npm`/`npx` en fazla 90 saniye; çıktı 16 KB, metin dosyaları en fazla 2 MB’dır. Araç çıktısı NORA yanıtı oluşturulurken Pollinations sağlayıcısına gönderilebilir; hassas bilgi yazdırılmamalıdır. Bu entegrasyon prototip için uygundur. WebContainers’ın resmî lisans koşuluna göre ticari/kâr amaçlı üretim kullanımında lisans gerekir; lisans alınmadan üretime açılmamalıdır.

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 const root = process.cwd();
 const output = join(root, 'public');
-const publicFiles = ['index.html', 'ai-studio.html', 'chat.html', 'manifest.webmanifest'];
+const publicFiles = ['index.html', 'ai-studio.html', 'chat.html', 'manifest.webmanifest', '_headers'];
 
 rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });

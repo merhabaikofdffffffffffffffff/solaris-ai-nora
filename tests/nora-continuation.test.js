@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function loadNora(responses, requests) {
+function loadNora(responses, requests, integrationCalls = []) {
   const window = { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1 };
   const context = {
     window,
@@ -12,10 +12,15 @@ function loadNora(responses, requests) {
     navigator: { userAgent: 'Node test', language: 'tr-TR', hardwareConcurrency: 4, maxTouchPoints: 0 },
     screen: { width: 1280, height: 800 },
     Intl, Date, Math, AbortController, DOMException, setTimeout, clearTimeout,
-    fetch: async (_url, init) => {
+    fetch: async (_url, init = {}) => {
+      if (_url === '/api/integrations/status') return { ok: true, json: async () => ({ firecrawl: { enabled: true }, composio: { enabled: false } }) };
+      if (_url === '/api/integrations/firecrawl/scrape') {
+        integrationCalls.push(JSON.parse(init.body));
+        return { ok: true, json: async () => ({ url: 'https://example.com', markdown: 'Page text', untrustedContent: true }) };
+      }
       requests.push(JSON.parse(init.body));
       const item = responses.shift();
-      return { ok: true, json: async () => ({ choices: [{ message: { content: item.text }, finish_reason: item.reason }] }) };
+      return { ok: true, json: async () => ({ choices: [{ message: { content: item.text, tool_calls: item.toolCalls }, finish_reason: item.reason }] }) };
     }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/nora-ai.js'), 'utf8'), context);
@@ -57,4 +62,17 @@ test('removes identical repeated paragraphs from a repetitive code-mode response
   const result = await ai.askAI([{ role: 'user', content: 'Generate a complete software implementation.' }], { codeOutput: true });
   assert.equal(result.text, repeated);
   assert.equal(result.complete, true);
+});
+
+test('uses Firecrawl only through its Worker adapter and resumes the model tool loop', async () => {
+  const requests = [];
+  const integrationCalls = [];
+  const ai = loadNora([
+    { text: '', reason: 'tool_calls', toolCalls: [{ id: 'fc1', function: { name: 'firecrawl_scrape', arguments: '{"url":"https://example.com"}' } }] },
+    { text: 'Sayfada Page text içeriği var.', reason: 'stop' },
+  ], requests, integrationCalls);
+  const result = await ai.askAI([{ role: 'user', content: 'Bu sayfayı incele: https://example.com' }]);
+  assert.match(result.text, /Page text/);
+  assert.deepEqual(integrationCalls, [{ url: 'https://example.com' }]);
+  assert.ok(requests[0].tools.some((tool) => tool.function.name === 'firecrawl_scrape'));
 });
