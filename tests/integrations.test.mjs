@@ -26,6 +26,84 @@ test('Composio route remains closed when no server key is configured', async () 
   const response = await worker.fetch(new Request('https://solaris.example/api/integrations/composio/tools', { method: 'POST' }), {});
   assert.equal(response.status, 503);
   assert.match((await json(response)).error, /COMPOSIO_API_KEY/);
+  const linkResponse = await worker.fetch(new Request('https://solaris.example/api/integrations/composio/link', { method: 'POST' }), {});
+  assert.equal(linkResponse.status, 503);
+});
+
+test('any Composio toolkit can be connected through a validated HTTPS link', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  let sessionId = null;
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes('SELECT users.id, users.email')) return { id: 'github-user', email: 'owner@example.com' };
+          if (sql.includes('SELECT session_id FROM composio_sessions')) return sessionId ? { session_id: sessionId } : null;
+          return null;
+        },
+        async run() { if (sql.includes('INSERT INTO composio_sessions')) sessionId = values[1]; return { success: true }; },
+      };
+    },
+  };
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    const result = calls.length === 1 ? { session_id: 'cs_github' } : { redirect_url: 'https://connect.composio.dev/link/ln_github' };
+    return new Response(JSON.stringify(result), { status: calls.length === 1 ? 200 : 201, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://solaris.example/api/integrations/composio/link', {
+      method: 'POST',
+      headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.234' },
+      body: JSON.stringify({ toolkit: 'slack' }),
+    }), { DB: db, COMPOSIO_API_KEY: 'server-only-test-key' });
+    assert.equal(response.status, 200);
+    assert.equal((await json(response)).redirect_url, 'https://connect.composio.dev/link/ln_github');
+    assert.match(calls[1].url, /\/session\/cs_github\/link$/);
+    const body = JSON.parse(calls[1].init.body);
+    assert.equal(body.toolkit, 'slack');
+    assert.equal(body.callback_url, 'https://solaris.example/?composio=connected');
+    assert.equal(body.alias, 'solaris-github-user-slack');
+    assert.equal(calls[1].init.headers['x-api-key'], 'server-only-test-key');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Composio status endpoint returns connected states for multiple toolkits', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  let sessionId = null;
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes('SELECT users.id, users.email')) return { id: 'github-status-user', email: 'owner@example.com' };
+          if (sql.includes('SELECT session_id FROM composio_sessions')) return sessionId ? { session_id: sessionId } : null;
+          return null;
+        },
+        async run() { if (sql.includes('INSERT INTO composio_sessions')) sessionId = values[1]; return { success: true }; },
+      };
+    },
+  };
+  globalThis.fetch = async () => {
+    calls += 1;
+    const result = calls === 1 ? { session_id: 'cs_status' } : { items: [{ slug: 'github', connected_account: { id: 'ca_test', status: 'ACTIVE' } }, { slug: 'slack', connected_account: null }] };
+    return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://solaris.example/api/integrations/composio/status', {
+      headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.235' },
+    }), { DB: db, COMPOSIO_API_KEY: 'server-only-test-key' });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await json(response), { configured: true, toolkits: [{ slug: 'github', connected: true }, { slug: 'slack', connected: false }] });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('Composio creates and reuses a D1 session for the authenticated user', async () => {
