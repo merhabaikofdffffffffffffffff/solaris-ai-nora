@@ -8,6 +8,12 @@ Solaris’in AI Atölyesi artık [`ai` deposundaki NORA AI motorunu](https://git
 
 İstemcide sağlayıcı API anahtarı tutulmaz. NORA erişimi uygulamaya ağ isteği gerektirir; harici sağlayıcı kullanım koşulları geçerlidir. `GET /healthz` uygulamanın canlılığını, `GET /api/status` Solaris yedek AI yapılandırmasını gösterir.
 
+## Planlama ve araç kullanan ajan
+
+NORA, [OpenManus](https://github.com/FoundationAgents/OpenManus) projesindeki ajan yaklaşımını Solaris'in JavaScript/Cloudflare mimarisine uyarlar: çok adımlı görevlerde en fazla 5 adımlı plan oluşturur, ilerlemeyi sohbet sırasında gösterir ve researcher, analyst, coder veya reviewer rolünde en fazla 3 uzman alt ajana görev verebilir. Ayarlar'dan uzman alt ajanlar için NORA veya Solaris Worker modeli (Cloudflare Workers AI ya da yapılandırılmış Ollama) seçilebilir. Güncel bilgi için mevcut web aramasını, herkese açık HTTPS sayfalarını salt-okunur açmak için Firecrawl'ı; yapılandırılmışsa Composio ve tarayıcı içi WebContainer araçlarını kullanabilir. Bir istekte en fazla 16 araç çağrısı yapılır.
+
+`browser_open` yalnızca herkese açık HTTPS sayfalarının içeriğini alır; giriş yapmaz, tıklamaz, form doldurmaz/göndermez. Kod ve dosya araçları WebContainer içindeki yalıtılmış tarayıcı çalışma alanıyla sınırlıdır; Worker üzerinde komut çalıştırma yoktur. OpenManus'un Python, Browser Use/MCP ve Playwright çalışma zamanı Cloudflare Worker'a doğrudan taşınmadığından bu, OpenManus'un bire bir portu değildir. OpenManus MIT lisanslıdır; bu entegrasyon kaynak kodunu kopyalamak yerine uyumlu ajan davranışını Solaris araçlarıyla uygular.
+
 ## Geliştirme komutları
 
 ```bash

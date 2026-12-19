@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function loadNora(responses, requests, integrationCalls = []) {
+function loadNora(responses, requests, integrationCalls = [], localWebSearch, serverResponses = [], serverRequests = []) {
   const window = { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1 };
+  if (localWebSearch) window.localWebSearch = localWebSearch;
   const context = {
     window,
     document: { createElement: () => ({ getContext: () => null }) },
@@ -17,6 +18,11 @@ function loadNora(responses, requests, integrationCalls = []) {
       if (_url === '/api/integrations/firecrawl/scrape') {
         integrationCalls.push(JSON.parse(init.body));
         return { ok: true, json: async () => ({ url: 'https://example.com', markdown: 'Page text', untrustedContent: true }) };
+      }
+      if (_url === '/api/generate') {
+        serverRequests.push(JSON.parse(init.body));
+        const item = serverResponses.shift();
+        return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: item.text }] } }] }) };
       }
       requests.push(JSON.parse(init.body));
       const item = responses.shift();
@@ -75,4 +81,96 @@ test('uses Firecrawl only through its Worker adapter and resumes the model tool 
   assert.match(result.text, /Page text/);
   assert.deepEqual(integrationCalls, [{ url: 'https://example.com' }]);
   assert.ok(requests[0].tools.some((tool) => tool.function.name === 'firecrawl_scrape'));
+});
+
+test('plans multi-step work, reports progress, and lets the agent search the web', async () => {
+  const requests = [];
+  const progress = [];
+  const searches = [];
+  const toolCall = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } });
+  const ai = loadNora([
+    { text: '', reason: 'tool_calls', toolCalls: [toolCall('plan', 'agent_plan', { goal: 'Verify current project guidance', steps: ['Find current guidance', 'Summarize supported facts'] })] },
+    { text: '', reason: 'tool_calls', toolCalls: [
+      toolCall('start-1', 'agent_step', { step: 1, status: 'in_progress' }),
+      toolCall('search', 'web_search', { query: 'current project guidance', max_results: 2 }),
+    ] },
+    { text: '', reason: 'tool_calls', toolCalls: [
+      toolCall('finish-1', 'agent_step', { step: 1, status: 'completed', note: 'Search results reviewed' }),
+      toolCall('start-2', 'agent_step', { step: 2, status: 'in_progress' }),
+    ] },
+    { text: '', reason: 'tool_calls', toolCalls: [toolCall('finish-2', 'agent_step', { step: 2, status: 'completed' })] },
+    { text: 'I verified the available guidance.', reason: 'stop' },
+  ], requests, [], async (query, options) => {
+    searches.push({ query, maxResults: options.maxResults });
+    return [{ title: 'Guidance', url: 'https://example.com/guide', snippet: 'Relevant public information' }];
+  });
+
+  const result = await ai.askAI(
+    [{ role: 'user', content: 'Research the current guidance and summarize it.' }],
+    { onAgentProgress: (plan) => progress.push(plan) },
+  );
+
+  assert.match(result.text, /verified the available guidance/i);
+  assert.deepEqual(searches, [{ query: 'current project guidance', maxResults: 2 }]);
+  assert.equal(result.agentPlan.goal, 'Verify current project guidance');
+  assert.deepEqual(Array.from(result.agentPlan.steps, (step) => step.status), ['completed', 'completed']);
+  assert.equal(result.agentPlan.steps[0].note, 'Search results reviewed');
+  const planProgress = progress.filter((event) => event.type === 'plan');
+  assert.equal(planProgress.length, 5);
+  assert.equal(progress.filter((event) => event.type === 'tool').length, 2);
+  assert.equal(planProgress.at(-1).steps[1].status, 'completed');
+  assert.ok(requests[0].tools.some((tool) => tool.function.name === 'agent_plan'));
+  assert.ok(requests[0].tools.some((tool) => tool.function.name === 'agent_step'));
+  assert.ok(requests[0].tools.some((tool) => tool.function.name === 'web_search'));
+});
+
+test('does not report plan steps completed before they are started', async () => {
+  const requests = [];
+  const toolCall = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } });
+  const ai = loadNora([
+    { text: '', reason: 'tool_calls', toolCalls: [toolCall('plan', 'agent_plan', { goal: 'Check a task', steps: ['Perform the task'] })] },
+    { text: '', reason: 'tool_calls', toolCalls: [toolCall('complete-too-soon', 'agent_step', { step: 1, status: 'completed' })] },
+    { text: 'I could not verify completion.', reason: 'stop' },
+  ], requests);
+
+  const result = await ai.askAI([{ role: 'user', content: 'Check this task.' }]);
+
+  assert.equal(result.agentPlan.steps[0].status, 'pending');
+  assert.match(requests[2].messages.at(-1).content, /durum geçişine izin verilmiyor/);
+});
+
+test('delegates work to a separately selected Solaris Worker model', async () => {
+  const requests = [];
+  const serverRequests = [];
+  const toolCall = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } });
+  const ai = loadNora([
+    { text: '', reason: 'tool_calls', toolCalls: [toolCall('plan', 'agent_plan', { goal: 'Review a proposal', steps: ['Get independent analysis'] })] },
+    { text: '', reason: 'tool_calls', toolCalls: [toolCall('analyst', 'agent_delegate', { role: 'analyst', task: 'Identify risks', context: 'Proposal summary' })] },
+    { text: 'The analyst found two risks.', reason: 'stop' },
+  ], requests, [], undefined, [{ text: 'The proposal omits a rollback plan.' }], serverRequests);
+
+  const result = await ai.askAI(
+    [{ role: 'user', content: 'Review this proposal.' }],
+    { specialistProvider: 'solaris' },
+  );
+
+  assert.match(result.text, /two risks/);
+  assert.equal(serverRequests.length, 1);
+  assert.match(serverRequests[0].contents[0].parts[0].text, /Identify risks/);
+  assert.match(requests[0].tools.map((tool) => tool.function.name).join(','), /agent_delegate/);
+});
+
+test('opens public pages through the read-only browser adapter', async () => {
+  const requests = [];
+  const integrationCalls = [];
+  const ai = loadNora([
+    { text: '', reason: 'tool_calls', toolCalls: [{ id: 'open', function: { name: 'browser_open', arguments: '{"url":"https://example.com"}' } }] },
+    { text: 'The public page says Page text.', reason: 'stop' },
+  ], requests, integrationCalls);
+
+  const result = await ai.askAI([{ role: 'user', content: 'Read https://example.com' }]);
+
+  assert.match(result.text, /Page text/);
+  assert.deepEqual(integrationCalls, [{ url: 'https://example.com' }]);
+  assert.ok(requests[0].tools.some((tool) => tool.function.name === 'browser_open'));
 });
