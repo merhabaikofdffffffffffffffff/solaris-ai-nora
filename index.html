@@ -252,6 +252,7 @@ function agentActivityCard(activity,live=false){
  if(activity.goal){const goal=document.createElement('p');goal.className='agent-activity-goal';goal.textContent=activity.goal;card.append(goal)}
  if(activity.steps.length){const steps=document.createElement('ol');steps.className='agent-activity-steps';for(const item of activity.steps){const row=document.createElement('li');row.textContent=`[${agentStepLabels[item.status]||item.status}] ${item.title}`;steps.append(row)}card.append(steps)}
  if(activity.events.length){const events=document.createElement('ul');events.className='agent-activity-events';for(const item of activity.events){const row=document.createElement('li');row.className='agent-activity-event';row.dataset.status=item.status;const status=document.createElement('span');status.className='agent-activity-event-status';status.textContent=item.status==='running'?'Çalışıyor':item.status==='completed'?'Tamamlandı':'Hata';const label=document.createElement('span');label.textContent=item.name==='agent_delegate'?`Uzman alt ajan${item.role?` · ${item.role}`:''}`:agentToolLabels[item.name]||'Araç';row.append(status,label);events.append(row)}card.append(events)}
+ if(!activity.steps.length&&!activity.events.length){const note=document.createElement('p');note.className='agent-activity-goal';note.textContent=live?'Görev akışı hazırlanıyor...':'Bu yanıt için ek araç kullanılmadı.';card.append(note)}
  return card;
 }
 function showAgentActivity(target,activity,live=true){const current=target.querySelector('.agent-activity'),next=agentActivityCard(activity,live);if(current)current.replaceWith(next);else target.append(next)}
@@ -373,7 +374,7 @@ async function sendChat(text,regenerate=false){
  if(!regenerate){chat.push({role:'user',text});$('#cin').value='';store.del(chatDraftKey)}else if(chat.at(-1)?.role==='assistant')chat.pop();
  const targetText=regenerate?(chat.at(-1)?.text||''):text,wordTarget=extractRequestedWordCount(targetText);
  const minWords=wordTarget?Math.max(1,wordTarget-10):0,maxWords=wordTarget?wordTarget+20:0;
- const el=$('#msgs');renderChat();const pending=document.createElement('div');pending.className='bub ai thinking';pending.textContent='Düşünüyor...';el.append(pending);activeAgentActivity={goal:'',steps:[],events:[]};activeAgentActivityHolder=document.createElement('div');activeAgentActivityHolder.className='bub ai agent-activity-message';
+ const el=$('#msgs');renderChat();const pending=document.createElement('div');pending.className='bub ai thinking';pending.textContent='Düşünüyor...';el.append(pending);activeAgentActivity={goal:targetText,steps:[],events:[]};activeAgentActivityHolder=document.createElement('div');activeAgentActivityHolder.className='bub ai agent-activity-message';showAgentActivity(activeAgentActivityHolder,activeAgentActivity,true);el.append(activeAgentActivityHolder);
  cBusy=true;$('#csend').disabled=true;$('#cstop').hidden=false;cCtl=new AbortController();
  try{
   const turns=chat.slice(-6).map(m=>({role:m.role,content:m.text})),mode=$('#cmode').value;let webSources=[];
@@ -391,7 +392,7 @@ async function sendChat(text,regenerate=false){
    const revised=(edit.text||'').trim();if(!revised)break;answer=revised;adjustments++;
   }
   if(wordTarget&&countWords(answer)>maxWords)answer=capToWordRange(answer,minWords,maxWords,wordTarget);const answerWords=countWords(answer);if(r.agentPlan?.steps?.length&&!wordTarget){const labels={pending:'Bekliyor',in_progress:'Sürüyor',completed:'Tamamlandı',blocked:'Engellendi'};answer+=`\n\n**Plan ve ilerleme**\n${r.agentPlan.steps.map((step,index)=>`${index+1}. [${labels[step.status]||step.status}] ${step.title}${step.note?` — ${step.note}`:''}`).join('\n')}`}if(webSources.length)answer+='\n\n**Kaynaklar**\n'+webSources.map((item,i)=>`[${i+1}] [${item.title}](${item.url})`).join('\n');
-  pending.remove();activeAgentActivityHolder.remove();chat.push({role:'assistant',text:answer,...(activeAgentActivity.steps.length||activeAgentActivity.events.length?{activity:activeAgentActivity}:{})});saveChat();renderChat();
+  pending.remove();activeAgentActivityHolder.remove();chat.push({role:'assistant',text:answer,activity:activeAgentActivity});saveChat();renderChat();
   if(wordTarget){const actual=answerWords;setCStatus(actual>=minWords&&actual<=maxWords?`Yanıt hazır: ${actual} kelime (kabul aralığı ${minWords}–${maxWords}).`:`Yanıt ${actual} kelime; kabul aralığı ${minWords}–${maxWords}. “Tekrar üret” ile yeniden deneyebilirsin.`,actual<minWords||actual>maxWords)}else setCStatus('');
  }catch(e){pending.remove();activeAgentActivityHolder.remove();setCStatus(errText(e),true)}
  finally{activeAgentActivity=null;activeAgentActivityHolder=null;cBusy=false;cCtl=null;$('#csend').disabled=false;$('#cstop').hidden=true;saveChat()}
