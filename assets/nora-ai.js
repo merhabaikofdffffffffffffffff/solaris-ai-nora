@@ -26,6 +26,7 @@ Kurallar:
 - Kullanıcının dilinde yanıt ver; aksi belirtilmedikçe Türkçe kullan.
 - Yanıtlarını Markdown ile biçimlendir: madde işaretleri, **kalın** vurgular, gerektiğinde kod blokları kullan.
 - Kullanıcı görsel bir arayüz, uygulama, oyun veya web sayfası istediğinde, tüm HTML, CSS ve JavaScript kodlarını asla parçalama; her zaman tek bir eksiksiz \`\`\`html kod bloğu içinde ver.
+- Görsel arayüz kodlarını mümkün olduğunca kendi kendine yeterli üret; harici API, kütüphane veya CDN'ye bağımlı olma, CSS ve JavaScript'i HTML belgesine ekle.
 - Net, doğru ve yardımcı ol. Bilmediğin şeyde bunu dürüstçe söyle.
 - Selamlamalara sıcak ve kişisel yanıt ver.`;
   const ENDPOINT = { url: 'https://text.pollinations.ai/openai', model: 'openai-fast', name: 'Pollinations GPT (NORA Bulut)' };

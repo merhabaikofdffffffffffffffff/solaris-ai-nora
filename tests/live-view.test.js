@@ -10,7 +10,7 @@ function loadLiveView(document = { readyState: 'loading', addEventListener() {} 
   return window.SolarisLiveView;
 }
 
-test('builds a preview from HTML, CSS, and JavaScript fences with a restrictive CSP', () => {
+test('builds a preview from HTML, CSS, and JavaScript fences with a restricted CSP', () => {
   const liveView = loadLiveView();
   const preview = liveView.extractPreview([
     '```html',
@@ -26,6 +26,8 @@ test('builds a preview from HTML, CSS, and JavaScript fences with a restrictive 
 
   assert.ok(preview);
   assert.match(preview.document, /default-src 'none'/);
+  assert.match(preview.document, /script-src 'unsafe-inline' https:\/\/cdn\.tailwindcss\.com https:\/\/cdn\.jsdelivr\.net https:\/\/unpkg\.com https:\/\/cdnjs\.cloudflare\.com https:\/\/esm\.sh/);
+  assert.match(preview.document, /style-src 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
   assert.match(preview.document, /connect-src 'none'/);
   assert.match(preview.document, /<style>[\s\S]*h1 \{ color: red; \}[\s\S]*<\/style>/);
   assert.match(preview.document, /<script>[\s\S]*document\.title = "Demo";[\s\S]*<\/script>/);
@@ -208,4 +210,5 @@ test('NORA system instructions request complete UI implementations in a single H
   const source = fs.readFileSync(path.join(__dirname, '../assets/nora-ai.js'), 'utf8');
   assert.match(source, /Kullanıcı görsel bir arayüz, uygulama, oyun veya web sayfası istediğinde/);
   assert.match(source, /her zaman tek bir eksiksiz \\\`\\\`\\\`html kod bloğu içinde ver/);
+  assert.match(source, /harici API, kütüphane veya CDN'ye bağımlı olma/);
 });
