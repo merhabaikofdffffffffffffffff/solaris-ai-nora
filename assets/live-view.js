@@ -1,0 +1,303 @@
+(function () {
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; navigate-to 'none'">`;
+  const toolLabels = {
+    web_search: 'Web araması',
+    browser_open: 'Herkese açık sayfayı okuma',
+    firecrawl_scrape: 'Sayfa içeriğini alma',
+    run_cmd: 'Çalışma alanı komutu',
+    run_node: 'Node.js kodu',
+    read_file: 'Dosya okuma',
+    write_file: 'Dosya yazma',
+    list_files: 'Dosyaları listeleme',
+    composio_list_tools: 'Bağlı araçları listeleme',
+    composio_execute: 'Bağlı uygulama aracı',
+    agent_delegate: 'Uzman alt ajan',
+  };
+  let activeActivity = null;
+  let iframeDocument = '';
+  let currentCode = '';
+
+  function extractPreview(answer) {
+    const hasHtmlMarkup = (code) => /<(?:!doctype|\/?[a-z][a-z0-9-]*)(?:\s[^<>]*|\/?)>/i.test(code);
+    const blocks = Array.from(String(answer || '').matchAll(/```([a-z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)```/gi), (match) => ({
+      language: match[1].toLowerCase(),
+      code: match[2].trim(),
+    }));
+    let htmlBlock = blocks.find((block) => ['html', 'htm'].includes(block.language));
+    if (!htmlBlock) htmlBlock = blocks.find((block) => !block.language && hasHtmlMarkup(block.code));
+    if (!htmlBlock) {
+      const documentMatch = String(answer || '').match(/<!doctype\s+html\b[\s\S]*?(?:<\/html\s*>|$)/i);
+      if (documentMatch) htmlBlock = { code: documentMatch[0].trim() };
+    }
+    if (!htmlBlock || !hasHtmlMarkup(htmlBlock.code)) return null;
+
+    const css = blocks.filter((block) => block.language === 'css').map((block) => block.code).filter(Boolean).join('\n\n');
+    const js = blocks.filter((block) => ['js', 'javascript'].includes(block.language)).map((block) => block.code).filter(Boolean).join('\n\n');
+    const style = css ? `\n<style>\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>\n` : '';
+    const script = js ? `\n<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>\n` : '';
+    const html = htmlBlock.code;
+    let documentText;
+    if (/<html\b/i.test(html)) {
+      documentText = html;
+      const headContent = `${csp}${style}`;
+      if (/<head\b[^>]*>/i.test(documentText)) {
+        documentText = documentText.replace(/<head\b[^>]*>/i, (tag) => `${tag}${headContent}`);
+      } else {
+        documentText = documentText.replace(/<html\b[^>]*>/i, (tag) => `${tag}<head>${headContent}</head>`);
+      }
+      if (script) {
+        if (/<\/body\s*>/i.test(documentText)) documentText = documentText.replace(/<\/body\s*>/i, `${script}</body>`);
+        else documentText += script;
+      }
+    } else {
+      documentText = `<!doctype html><html><head><meta charset="utf-8">${csp}${style}</head><body>${html}${script}</body></html>`;
+    }
+    return {
+      html,
+      css,
+      js,
+      source: `${html}${css ? `\n\n<style>\n${css}\n</style>` : ''}${js ? `\n\n<script>\n${js}\n</script>` : ''}`,
+      document: documentText,
+    };
+  }
+
+  function buildSandboxDocument(preview) {
+    if (!preview || typeof preview.document !== 'string') throw new TypeError('Canlı önizleme için HTML kodu gerekli.');
+    return preview.document;
+  }
+
+  function initialize() {
+    const view = document.querySelector('#view-chat');
+    const chat = view?.querySelector('.chat');
+    if (!view || !chat || document.querySelector('#live-view-panel')) return;
+
+    const workspace = document.createElement('div');
+    workspace.className = 'chat-workspace';
+    const chatColumn = document.createElement('div');
+    chatColumn.className = 'chat-column';
+    const chatToolbar = document.createElement('div');
+    chatToolbar.className = 'chat-column-toolbar';
+    chatToolbar.innerHTML = '<strong>Sohbet</strong><button class="btn sm" id="live-view-open" type="button" aria-expanded="true">Live View</button>';
+    const panel = document.createElement('aside');
+    panel.className = 'live-view-panel';
+    panel.id = 'live-view-panel';
+    panel.setAttribute('aria-label', "NORA'nın Canlı Çalışma Alanı");
+    panel.innerHTML = `
+      <header class="live-window-header">
+        <div class="live-window-title">
+          <span class="live-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <strong>NORA'nın Bilgisayarı</strong>
+          <button class="icon-btn live-close" id="live-view-close" type="button" aria-label="Live View'ı kapat">×</button>
+        </div>
+        <div class="live-browser-toolbar">
+          <div class="live-tabs" role="tablist" aria-label="Çalışma alanı görünümü">
+            <button type="button" class="live-tab active" id="live-preview-tab" role="tab" aria-selected="true">Canlı Önizleme</button>
+            <button type="button" class="live-tab" id="live-code-tab" role="tab" aria-selected="false">Kod Görünümü</button>
+          </div>
+          <div class="live-actions">
+            <button class="icon-btn" id="live-refresh" type="button" aria-label="Önizlemeyi yenile" title="Yenile">↻</button>
+            <button class="icon-btn" id="live-fullscreen" type="button" aria-label="Tam ekran" title="Tam ekran">⛶</button>
+          </div>
+        </div>
+      </header>
+      <div class="live-status-bar" role="status" aria-live="polite">
+        <i class="live-status-indicator" aria-hidden="true"></i><span id="live-status-text">Hazır — NORA'nın çalışma alanı</span>
+      </div>
+      <div class="live-view-content">
+        <section class="live-pane" id="live-preview-pane" role="tabpanel" aria-labelledby="live-preview-tab">
+          <div class="live-preview-empty" id="live-preview-empty"><span aria-hidden="true">◫</span><strong>Canlı önizleme burada görünecek</strong><small>NORA HTML arayüzü oluşturduğunda güvenli alanda çalıştırılır.</small></div>
+          <iframe id="live-preview-frame" title="NORA tarafından oluşturulan canlı önizleme" sandbox="allow-scripts" hidden></iframe>
+        </section>
+        <section class="live-pane live-code-pane" id="live-code-pane" role="tabpanel" aria-labelledby="live-code-tab" hidden>
+          <div class="live-code-heading"><span>Üretilen kod</span><button class="btn sm" id="live-copy-code" type="button">Kodu kopyala</button></div>
+          <pre><code id="live-code-text">Henüz görüntülenecek kod yok.</code></pre>
+        </section>
+      </div>
+      <section class="live-activity" aria-label="Görev adımları">
+        <div class="live-activity-heading"><strong>Görev akışı</strong><span id="live-activity-state">Beklemede</span></div>
+        <p id="live-goal" hidden></p>
+        <ol id="live-plan" class="live-plan" hidden></ol>
+        <ul id="live-events" class="live-events"></ul>
+      </section>`;
+
+    const parent = chat.parentNode;
+    parent.insertBefore(workspace, chat);
+    workspace.append(chatColumn, panel);
+    chatColumn.append(chatToolbar, chat);
+
+    const previewTab = panel.querySelector('#live-preview-tab');
+    const codeTab = panel.querySelector('#live-code-tab');
+    const previewPane = panel.querySelector('#live-preview-pane');
+    const codePane = panel.querySelector('#live-code-pane');
+    const iframe = panel.querySelector('#live-preview-frame');
+    const setTab = (name) => {
+      const previewSelected = name === 'preview';
+      previewTab.classList.toggle('active', previewSelected);
+      codeTab.classList.toggle('active', !previewSelected);
+      previewTab.setAttribute('aria-selected', String(previewSelected));
+      codeTab.setAttribute('aria-selected', String(!previewSelected));
+      previewPane.hidden = !previewSelected;
+      codePane.hidden = previewSelected;
+    };
+    previewTab.addEventListener('click', () => setTab('preview'));
+    codeTab.addEventListener('click', () => setTab('code'));
+    const toggle = (open) => {
+      workspace.classList.toggle('live-view-hidden', !open);
+      chatToolbar.querySelector('#live-view-open').setAttribute('aria-expanded', String(open));
+      chatToolbar.querySelector('#live-view-open').textContent = open ? 'Live View' : 'Live View’ı aç';
+    };
+    panel.querySelector('#live-view-close').addEventListener('click', () => toggle(false));
+    chatToolbar.querySelector('#live-view-open').addEventListener('click', () => toggle(workspace.classList.contains('live-view-hidden')));
+    panel.querySelector('#live-refresh').addEventListener('click', () => {
+      if (iframeDocument) iframe.srcdoc = iframeDocument;
+    });
+    panel.querySelector('#live-fullscreen').addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else if (typeof panel.requestFullscreen === 'function') await panel.requestFullscreen();
+        else throw new Error('Bu tarayıcı tam ekran kipini desteklemiyor.');
+      } catch (error) {
+        if (typeof window.toast === 'function') window.toast(error.message, true);
+        else setStatus(error.message, true);
+      }
+    });
+    panel.querySelector('#live-copy-code').addEventListener('click', async () => {
+      if (!currentCode) return;
+      try {
+        try {
+          await navigator.clipboard.writeText(currentCode);
+        } catch {
+          const textarea = document.createElement('textarea');
+          textarea.value = currentCode;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.append(textarea);
+          textarea.select();
+          const copied = document.execCommand('copy');
+          textarea.remove();
+          if (!copied) throw new Error('Kod panoya kopyalanamadı.');
+        }
+        if (typeof window.toast === 'function') window.toast('Kod kopyalandı.');
+        setStatus('Kod panoya kopyalandı.');
+      } catch (error) {
+        const message = error?.message || 'Kod panoya kopyalanamadı.';
+        if (typeof window.toast === 'function') window.toast(message, true);
+        setStatus(message, true);
+      }
+    });
+  }
+
+  function setStatus(message, error = false) {
+    const status = document.querySelector('#live-status-text');
+    const state = document.querySelector('#live-activity-state');
+    if (status) status.textContent = String(message || '');
+    const indicator = document.querySelector('.live-status-indicator');
+    if (indicator) {
+      indicator.classList.toggle('error', error);
+      indicator.classList.toggle('running', Boolean(activeActivity?.running) && !error);
+    }
+    if (state && error) state.textContent = 'Hata';
+  }
+
+  function renderActivity() {
+    const goal = document.querySelector('#live-goal');
+    const plan = document.querySelector('#live-plan');
+    const events = document.querySelector('#live-events');
+    const state = document.querySelector('#live-activity-state');
+    if (!goal || !plan || !events || !state || !activeActivity) return;
+    goal.textContent = activeActivity.goal;
+    goal.hidden = !activeActivity.goal;
+    plan.textContent = '';
+    plan.hidden = !activeActivity.steps.length;
+    for (const [index, step] of activeActivity.steps.entries()) {
+      const item = document.createElement('li');
+      item.textContent = `[${step.status}] ${step.title}${step.note ? ` — ${step.note}` : ''}`;
+      item.value = index + 1;
+      plan.append(item);
+    }
+    events.textContent = '';
+    for (const event of activeActivity.events.slice(-12)) {
+      const item = document.createElement('li');
+      item.dataset.status = event.status;
+      const label = event.name === 'agent_delegate' && event.role ? `${toolLabels[event.name]} · ${event.role}` : toolLabels[event.name] || 'Araç';
+      item.textContent = `${event.status === 'running' ? 'Çalışıyor' : event.status === 'completed' ? 'Tamamlandı' : 'Hata'} · ${label}`;
+      events.append(item);
+    }
+    state.textContent = activeActivity.running ? 'Canlı' : activeActivity.failed ? 'Hata' : 'Tamamlandı';
+  }
+
+  function progress(event) {
+    if (!activeActivity || !event || typeof event !== 'object') return;
+    if (event.type === 'status') {
+      setStatus(event.message || event.status || 'NORA çalışıyor...');
+      return;
+    }
+    if (event.type === 'plan') {
+      activeActivity.goal = String(event.goal || '');
+      activeActivity.steps = Array.isArray(event.steps)
+        ? event.steps.map((step) => ({ title: String(step.title || ''), status: String(step.status || 'pending'), note: String(step.note || '') }))
+        : [];
+      setStatus('NORA görev planını güncelliyor...');
+      renderActivity();
+      return;
+    }
+    if (event.type !== 'tool') return;
+    const item = {
+      id: String(event.id || `${event.name}-${activeActivity.events.length}`),
+      name: String(event.name || ''),
+      status: String(event.status || 'running'),
+      role: String(event.role || ''),
+    };
+    const existing = activeActivity.events.find((entry) => entry.id === item.id);
+    if (existing) Object.assign(existing, item);
+    else if (activeActivity.events.length < 24) activeActivity.events.push(item);
+    const label = item.name === 'agent_delegate' && item.role ? `Uzman ajan · ${item.role}` : toolLabels[item.name] || 'Araç';
+    setStatus(`${item.status === 'running' ? 'Çalıştırılıyor' : item.status === 'completed' ? 'Tamamlandı' : 'Başarısız'}: ${label}`);
+    renderActivity();
+  }
+
+  function start(goal) {
+    activeActivity = { goal: String(goal || ''), steps: [], events: [], running: true, failed: false };
+    const state = document.querySelector('#live-activity-state');
+    if (state) state.textContent = 'Canlı';
+    setStatus('İstek analiz ediliyor...');
+    renderActivity();
+  }
+
+  function finish(answer) {
+    if (activeActivity) activeActivity.running = false;
+    const preview = extractPreview(answer);
+    if (preview) {
+      iframeDocument = buildSandboxDocument(preview);
+      currentCode = preview.source;
+      const iframe = document.querySelector('#live-preview-frame');
+      const empty = document.querySelector('#live-preview-empty');
+      const code = document.querySelector('#live-code-text');
+      if (iframe && empty && code) {
+        iframe.srcdoc = iframeDocument;
+        iframe.hidden = false;
+        empty.hidden = true;
+        code.textContent = currentCode;
+        document.querySelector('#live-preview-tab')?.click();
+      }
+      setStatus('Canlı önizleme hazırlandı.');
+    } else {
+      setStatus('Görev tamamlandı.');
+    }
+    renderActivity();
+  }
+
+  function fail(message) {
+    if (activeActivity) {
+      activeActivity.running = false;
+      activeActivity.failed = true;
+    }
+    setStatus(message || 'Görev tamamlanamadı.', true);
+    renderActivity();
+  }
+
+  window.SolarisLiveView = { extractPreview, buildSandboxDocument, start, finish, fail, setStatus, isRunning: () => Boolean(activeActivity?.running) };
+  window.SolarisAgentActivityProgress = progress;
+  document.addEventListener('DOMContentLoaded', initialize, { once: true });
+  if (document.readyState !== 'loading') initialize();
+})();

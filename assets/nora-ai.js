@@ -39,6 +39,7 @@ Kurallar:
   async function finalizeWithAx(messages, draftAnswer, options = {}) {
     if (options.codeOutput || options.json) return draftAnswer;
     try {
+      options.onAgentProgress?.({ type: 'status', message: 'Ax yanıtı gözden geçiriyor...' });
       const { ai, ax } = await loadAxModule();
       if (typeof ai !== 'function' || typeof ax !== 'function') throw new Error('Ax paketi gerekli ai ve ax arayüzlerini sunmuyor.');
       const client = ai({
@@ -70,10 +71,12 @@ Kurallar:
       });
       const answer = typeof result?.finalAnswer === 'string' ? result.finalAnswer.trim() : '';
       if (!answer) throw new Error('Ax yapılandırılmış yanıtında finalAnswer alanı boş.');
+      options.onAgentProgress?.({ type: 'status', message: 'Ax yanıt kontrolünü tamamladı.' });
       return answer;
     } catch (error) {
       if (options.signal?.aborted) throw error;
       console.warn('Ax yanıt düzenlemesi kullanılamadı; mevcut NORA yanıtı korunuyor.', error);
+      options.onAgentProgress?.({ type: 'status', message: 'Ax kullanılamadı; NORA yanıtı korunuyor.' });
       return draftAnswer;
     }
   }
@@ -370,6 +373,7 @@ Kurallar:
     if (summary) cloudMessages.push({ role: 'system', content: `Kullanıcının cihazı (otomatik algılandı):\n${summary}` });
     cloudMessages.push(...history.map((m) => ({ role: m.role === 'model' ? 'assistant' : m.role, content: m.content })));
     try {
+      options.onAgentProgress?.({ type: 'status', message: 'NORA yanıtı oluşturuyor...' });
       let cloud;
       let toolUsed = false;
       const tools = agentPlanTools();

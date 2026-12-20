@@ -58,6 +58,7 @@ test('continues code output up to eight times and preserves exact chunk whitespa
 test('uses Ax private reasoning and structured final answer without changing provider history', async () => {
   const requests = [];
   const axCalls = [];
+  const progress = [];
   const axModule = {
     ai: (config) => ({ config }),
     ax: (signature) => ({
@@ -77,7 +78,7 @@ test('uses Ax private reasoning and structured final answer without changing pro
     { role: 'user', content: 'Sorumu yanıtla.' },
     { role: 'assistant', content: 'Önceki yanıt.' },
     { role: 'user', content: 'Bu son sorum.' },
-  ]);
+  ], { onAgentProgress: (event) => progress.push(event) });
 
   assert.equal(result.text, 'Doğrulanmış son yanıt.');
   assert.equal(axCalls.length, 1);
@@ -88,6 +89,11 @@ test('uses Ax private reasoning and structured final answer without changing pro
   assert.equal(axCalls[0].client.config.config.temperature, 0.15);
   assert.equal(requests[0].temperature, 0.15);
   assert.equal(requests[1].temperature, 0.15);
+  assert.deepEqual(progress.map((event) => event.message), [
+    'NORA yanıtı oluşturuyor...',
+    'Ax yanıtı gözden geçiriyor...',
+    'Ax yanıt kontrolünü tamamladı.',
+  ]);
 });
 
 test('reports unresolved truncation after eight continuation attempts', async () => {
