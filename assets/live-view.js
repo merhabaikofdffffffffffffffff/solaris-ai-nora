@@ -17,19 +17,54 @@
   let iframeDocument = '';
   let currentCode = '';
 
-  function extractPreview(answer) {
-    const hasHtmlMarkup = (code) => /<(?:!doctype|\/?[a-z][a-z0-9-]*)(?:\s[^<>]*|\/?)>/i.test(code);
-    const blocks = Array.from(String(answer || '').matchAll(/```([a-z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)```/gi), (match) => ({
-      language: match[1].toLowerCase(),
-      code: match[2].trim(),
-    }));
-    let htmlBlock = blocks.find((block) => ['html', 'htm'].includes(block.language));
-    if (!htmlBlock) htmlBlock = blocks.find((block) => !block.language && hasHtmlMarkup(block.code));
-    if (!htmlBlock) {
-      const documentMatch = String(answer || '').match(/<!doctype\s+html\b[\s\S]*?(?:<\/html\s*>|$)/i);
-      if (documentMatch) htmlBlock = { code: documentMatch[0].trim() };
+  function parseCodeBlocks(answer) {
+    const text = String(answer || '');
+    const blocks = [];
+    const outside = [];
+    const pattern = /```([a-z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)```/gi;
+    let cursor = 0;
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index;
+      outside.push(text.slice(cursor, start));
+      blocks.push({ language: match[1].toLowerCase(), code: match[2].trim() });
+      cursor = start + match[0].length;
     }
-    if (!htmlBlock || !hasHtmlMarkup(htmlBlock.code)) return null;
+    outside.push(text.slice(cursor));
+    return { blocks, outside: outside.join('\n') };
+  }
+
+  function looksLikeHtml(code) {
+    return /<!doctype\s+html\b|<\/?(?:html|body|head|style|script)\b/i.test(code)
+      || /<\/?(?:main|div|section|article|header|footer|nav|form|button|canvas|svg|table|h[1-6]|p|ul|ol|li|input|img|a)\b/i.test(code);
+  }
+
+  function extractPlainHtml(text) {
+    const source = String(text || '');
+    const throughHtmlEnd = (start) => {
+      const end = source.toLowerCase().indexOf('</html', start);
+      if (end < 0) return source.slice(start).trim();
+      const close = source.indexOf('>', end);
+      return source.slice(start, close < 0 ? source.length : close + 1).trim();
+    };
+    const doctype = /<!doctype\s+html\b/i.exec(source);
+    if (doctype) return throughHtmlEnd(doctype.index);
+    const htmlStart = /<html\b/i.exec(source);
+    if (htmlStart) return throughHtmlEnd(htmlStart.index);
+    const firstTag = /<(?:body|head|main|section|article|div|style|script|header|footer|nav|form|button|canvas|svg|table|h[1-6]|p|ul|ol|li|input|img|a)\b/i.exec(source);
+    if (!firstTag) return '';
+    const fragment = source.slice(firstTag.index).trim();
+    return looksLikeHtml(fragment) ? fragment : '';
+  }
+
+  function extractPreview(answer) {
+    const { blocks, outside } = parseCodeBlocks(answer);
+    const htmlBlock = blocks.find((block) => ['html', 'htm', 'markup', 'xml'].includes(block.language) && looksLikeHtml(block.code))
+      || blocks.find((block) => looksLikeHtml(block.code))
+      || (() => {
+        const code = extractPlainHtml(outside);
+        return code ? { language: 'html', code } : null;
+      })();
+    if (!htmlBlock) return null;
 
     const css = blocks.filter((block) => block.language === 'css').map((block) => block.code).filter(Boolean).join('\n\n');
     const js = blocks.filter((block) => ['js', 'javascript'].includes(block.language)).map((block) => block.code).filter(Boolean).join('\n\n');
@@ -64,6 +99,19 @@
   function buildSandboxDocument(preview) {
     if (!preview || typeof preview.document !== 'string') throw new TypeError('Canlı önizleme için HTML kodu gerekli.');
     return preview.document;
+  }
+
+  function openPreviewPanel() {
+    const workspace = document.querySelector('.chat-workspace');
+    const openButton = document.querySelector('#live-view-open');
+    const previewTab = document.querySelector('#live-preview-tab');
+    workspace?.classList.remove('live-view-hidden');
+    if (openButton) {
+      openButton.setAttribute('aria-expanded', 'true');
+      openButton.textContent = 'Live View';
+    }
+    previewTab?.click();
+    previewTab?.focus({ preventScroll: true });
   }
 
   function initialize() {
@@ -268,6 +316,7 @@
     if (activeActivity) activeActivity.running = false;
     const preview = extractPreview(answer);
     if (preview) {
+      openPreviewPanel();
       iframeDocument = buildSandboxDocument(preview);
       currentCode = preview.source;
       const iframe = document.querySelector('#live-preview-frame');
@@ -278,7 +327,6 @@
         iframe.hidden = false;
         empty.hidden = true;
         code.textContent = currentCode;
-        document.querySelector('#live-preview-tab')?.click();
       }
       setStatus('Canlı önizleme hazırlandı.');
     } else {
