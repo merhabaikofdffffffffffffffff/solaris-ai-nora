@@ -373,3 +373,67 @@ test('opens public pages through the read-only browser adapter', async () => {
   assert.deepEqual(integrationCalls, [{ url: 'https://example.com' }]);
   assert.ok(requests[0].tools.some((tool) => tool.function.name === 'browser_open'));
 });
+
+test('skips the studio pipeline for greetings and classifies new and existing UI projects', async () => {
+  const requests = [];
+  const ai = loadNora([], requests);
+
+  assert.equal(ai.classifyStudioRequest('Merhaba, nasılsın?'), '');
+  assert.equal(ai.classifyStudioRequest('Bana bir web uygulaması oluştur.'), 'create');
+  assert.equal(ai.classifyStudioRequest('Menüyü sağa al.', [{ path: 'index.html', content: '<main></main>' }]), 'edit');
+  assert.equal(ai.classifyStudioRequest('Menüyü sağa al.'), '');
+
+  const greeting = await ai.askAI([{ role: 'user', content: 'Merhaba' }]);
+  assert.ok(greeting.text);
+  assert.equal(requests.length, 0);
+});
+
+test('runs the architect and coder stages and returns parsed project files', async () => {
+  const requests = [];
+  const progress = [];
+  const ai = loadNora([
+    { text: '1. index.html içinde erişilebilir görev formu oluştur. 2. CSS dosyasına responsive tasarım ekle.', reason: 'stop' },
+    { text: [
+      '---FILE: index.html---',
+      '<!doctype html><html><head><title>Görevler</title><link rel="stylesheet" href="css/style.css"></head><body><main><h1>Görevler</h1></main></body></html>',
+      '---FILE: css/style.css---',
+      'body { color: #123; }',
+      '---FILE: js/app.js---',
+      'document.body.dataset.ready = "yes";',
+    ].join('\n'), reason: 'stop' },
+  ], requests);
+
+  const result = await ai.askAI(
+    [{ role: 'user', content: 'Bana bir görev takip web uygulaması oluştur.' }],
+    { onAgentProgress: (event) => progress.push(event) },
+  );
+
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].messages[0].content, /NORA Mimarısın/);
+  assert.match(requests[1].messages[0].content, /NORA Geliştirici\/Kodlayıcı ajanısın/);
+  assert.deepEqual(Array.from(result.files, (file) => file.path), ['index.html', 'css/style.css', 'js/app.js']);
+  assert.equal(result.replaceProject, true);
+  assert.match(result.text, /Projeyi oluşturdum/);
+  assert.ok(progress.some((event) => event.message?.startsWith('NORA Mimar:')));
+  assert.ok(progress.some((event) => event.message?.startsWith('NORA Geliştirici:')));
+});
+
+test('includes existing project files in both stages and rejects unsafe file paths', async () => {
+  const requests = [];
+  const existing = [{ path: 'index.html', content: '<main>Eski içerik</main>' }];
+  const ai = loadNora([
+    { text: 'index.html içindeki menü stilini değiştir.', reason: 'stop' },
+    { text: '---FILE: css/menu.css---\nnav { margin-left: auto; }', reason: 'stop' },
+  ], requests);
+
+  const result = await ai.askAI(
+    [{ role: 'user', content: 'Menüyü sağa al.' }],
+    { studioProject: existing },
+  );
+
+  assert.equal(result.replaceProject, false);
+  assert.match(requests[0].messages.at(-1).content, /---FILE: index\.html---[\s\S]*Eski içerik/);
+  assert.match(requests[1].messages.at(-1).content, /---FILE: index\.html---[\s\S]*Eski içerik/);
+  assert.throws(() => ai.parseProjectFiles('---FILE: ../../outside.js---\nalert(1)'), /çalışma alanının dışına/);
+  assert.throws(() => ai.parseProjectFiles('Yanıt dosya belirtmiyor.'), /dosya işaretleyicisi bulunamadı/);
+});

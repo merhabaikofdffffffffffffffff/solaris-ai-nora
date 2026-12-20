@@ -198,11 +198,11 @@
     const iframe = document.querySelector('#live-preview-frame');
     const empty = document.querySelector('#live-preview-empty');
     const code = document.querySelector('#live-code-text');
-    if (iframe && empty && code) {
+    if (iframe && empty) {
       iframe.srcdoc = iframeDocument;
       iframe.hidden = false;
       empty.hidden = true;
-      code.textContent = currentCode;
+      if (code) code.textContent = currentCode;
     }
     setStatus('Canlı önizleme hazırlandı.');
     return true;
@@ -249,9 +249,10 @@
         <div class="live-browser-toolbar">
           <div class="live-tabs" role="tablist" aria-label="Çalışma alanı görünümü">
             <button type="button" class="live-tab active" id="live-preview-tab" role="tab" aria-selected="true">Canlı Önizleme</button>
-            <button type="button" class="live-tab" id="live-code-tab" role="tab" aria-selected="false">Kod Görünümü</button>
+            <button type="button" class="live-tab" id="live-code-tab" role="tab" aria-selected="false">Kod</button>
           </div>
           <div class="live-actions">
+            <button class="btn sm live-download" id="live-download-project" type="button">Projeyi İndir (.zip)</button>
             <button class="icon-btn" id="live-refresh" type="button" aria-label="Önizlemeyi yenile" title="Yenile">↻</button>
             <button class="icon-btn" id="live-fullscreen" type="button" aria-label="Tam ekran" title="Tam ekran">⛶</button>
           </div>
@@ -266,8 +267,15 @@
           <iframe id="live-preview-frame" title="NORA tarafından oluşturulan canlı önizleme" sandbox="allow-scripts" hidden></iframe>
         </section>
         <section class="live-pane live-code-pane" id="live-code-pane" role="tabpanel" aria-labelledby="live-code-tab" hidden>
-          <div class="live-code-heading"><span>Üretilen kod</span><button class="btn sm" id="live-copy-code" type="button">Kodu kopyala</button></div>
-          <pre><code id="live-code-text">Henüz görüntülenecek kod yok.</code></pre>
+          <aside class="live-file-sidebar">
+            <div class="live-code-heading"><span>Dosyalar</span><button class="btn sm" id="live-new-file" type="button">+ Yeni Dosya</button></div>
+            <nav id="live-file-tree" class="live-file-tree" aria-label="Proje dosyaları"></nav>
+          </aside>
+          <section class="live-editor-pane">
+            <div class="live-code-heading"><span id="live-editor-title">Dosya seçin</span><button class="btn sm" id="live-copy-code" type="button">Kodu kopyala</button></div>
+            <textarea id="live-code-editor" class="live-code-editor" aria-label="Seçili dosyanın kaynak kodu" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+            <code id="live-code-text" hidden></code>
+          </section>
         </section>
       </div>
       <section class="live-activity" aria-label="Görev adımları">
@@ -478,6 +486,8 @@
     fail,
     progress,
     setStatus,
+    buildProjectDocument: buildPreviewDocument,
+    renderDocument: (documentText, source = '') => renderPreview({ document: documentText, source }),
     isRunning: () => Boolean(activeActivity?.running),
   };
   window.SolarisAgentActivityProgress = progress;

@@ -90,6 +90,7 @@ table.sheet td.fe{color:var(--danger);font-weight:700}
 <script src="assets/browser-runtime.bundle.js"></script>
 <script src="assets/nora-ai.js"></script>
 <script src="assets/live-view.js" defer></script>
+<script src="assets/live-studio.js" defer></script>
 <link rel="icon" type="image/svg+xml" href="/assets/site-mark.svg"><link rel="manifest" href="/manifest.webmanifest"><style>.topbar-brand{display:none;width:28px;height:28px;flex:0 0 auto;color:var(--accent)}@media(max-width:860px){.topbar-brand{display:block}}</style><style>@media(prefers-reduced-motion:reduce){.stage{scroll-behavior:auto}.drawer{animation:none}}</style></head>
 <body>
 <div class="app" id="app">
@@ -144,8 +145,32 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function toast(msg,err=false){const t=document.createElement('div');t.className='toast'+(err?' err':'');t.textContent=(typeof trUI==='function'?trUI(msg):msg);$('#toasts').append(t);setTimeout(()=>t.remove(),3000)}
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Kopyalandı')}catch{const x=document.createElement('textarea');x.value=t;document.body.append(x);x.select();document.execCommand('copy');x.remove();toast('Kopyalandı')}}
 function countWords(t){return(String(t).match(/\S+/g)||[]).length}
-function capToWordRange(text,minWords,maxWords,target){const words=String(text||'').trim().split(/\s+/).filter(Boolean);if(words.length<=maxWords)return words.join(' ');const sentenceEnd=/(?:[.!?…]["'”’)}\]]*)$/;let cut=maxWords,best=Infinity;for(let n=minWords;n<=maxWords;n++){if(sentenceEnd.test(words[n-1]||'')){const score=Math.abs(n-target);if(score<best){best=score;cut=n}}}let result=words.slice(0,cut).join(' ');if(!sentenceEnd.test(words[cut-1]||''))result=result.replace(/[,:;—-]+$/,'')+'…';return result}
-function extractRequestedWordCount(text){const m=/(?:^|\D)(\d{1,3}(?:[.,\s]\d{3})*|\d{1,5})\s*(?:[-–]\s*)?(?:tane\s*)?(?:kelime(?:lik)?|words?)\b/i.exec(String(text||''));if(!m)return null;const n=Number(m[1].replace(/\D/g,''));return n>=1&&n<=100000?n:null}
+function capToWordRange(text,minWords,maxWords,target){
+ const words=String(text||'').trim().split(/\s+/).filter(Boolean);
+ if(words.length<=maxWords)return words.join(' ');
+ function isSentenceEnd(word){
+  if(!word)return false;
+  const last=word.at(-1);
+  return ['.','!','?', '…','”','’',')',']','}'].includes(last);
+ }
+ let cut=maxWords,best=Infinity;
+ for(let n=minWords;n<=maxWords;n++){
+  if(isSentenceEnd(words[n-1])){
+   const score=Math.abs(n-target);
+   if(score<best){best=score;cut=n}
+  }
+ }
+ let result=words.slice(0,cut).join(' ');
+ if(!isSentenceEnd(words[cut-1]))result=result.replace(/[,:;—-]+$/,'')+'…';
+ return result;
+}
+function extractRequestedWordCount(text){
+ const source=String(text||'');
+ const match=/\b(\d{1,5})\s*(?:[-–]\s*)?(?:tane\s*)?(?:kelime(?:lik)?|words)\b/i.exec(source);
+ if(!match)return null;
+ const count=Number(match[1].replace(/\D/g,''));
+ return count>=1&&count<=100000?count:null;
+}
 
 /* Eksik bırakılmış gezinme sistemi tamamlandı. */
 let fortuneSheetLoaded=false,fortuneSheetLoading=false;
@@ -156,7 +181,48 @@ $$('.nav').forEach(b=>b.addEventListener('click',()=>show(b.dataset.view)));if(l
 
 /* Güvenli, temel Markdown gösterimi. HTML cevapları doğrudan sayfaya basılmaz. */
 function inline(el,text){const re=/(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/g;let pos=0,m;while((m=re.exec(text))){el.append(document.createTextNode(text.slice(pos,m.index)));const v=m[0];let n;if(v.startsWith('`')){n=document.createElement('code');n.textContent=v.slice(1,-1)}else if(v.startsWith('**')){n=document.createElement('strong');n.textContent=v.slice(2,-2)}else if(v.startsWith('*')){n=document.createElement('em');n.textContent=v.slice(1,-1)}else{const z=/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(v);n=document.createElement('a');n.textContent=z[1];n.href=z[2];n.target='_blank';n.rel='noopener noreferrer'}el.append(n);pos=re.lastIndex}el.append(document.createTextNode(text.slice(pos)))}
-function mdRender(text,host){host.textContent='';const lines=String(text||'').replace(/\r/g,'').split('\n');let i=0,para=[],list=null,code=null,codeLang='';const flushPara=()=>{if(para.length){const p=document.createElement('p');inline(p,para.join(' '));host.append(p);para=[]}},flushList=()=>{if(list){host.append(list);list=null}};while(i<lines.length){const line=lines[i];if(line.startsWith('```')){flushPara();flushList();if(code===null){code=[];codeLang=line.slice(3).trim()}else{const box=document.createElement('div');box.className='codeblock';const head=document.createElement('div');head.className='cb-head';const label=document.createElement('span');label.textContent=codeLang||'kod';const cp=document.createElement('button');cp.className='btn dark sm';cp.textContent='Kopyala';const pre=document.createElement('pre');pre.textContent=code.join('\n');cp.addEventListener('click',()=>copyText(pre.textContent));head.append(label,cp);box.append(head,pre);host.append(box);code=null;codeLang=''}i++;continue}if(code!==null){code.push(line);i++;continue}if(!line.trim()){flushPara();flushList();i++;continue}const hm=/^(#{1,3})\s+(.+)$/.exec(line);if(hm){flushPara();flushList();const h=document.createElement('h'+(hm[1].length+1));inline(h,hm[2]);host.append(h);i++;continue}const lm=/^\s*([-*]|\d+\.)\s+(.+)$/.exec(line);if(lm){flushPara();const ol=/\d+\./.test(lm[1]);if(!list||list.tagName.toLowerCase()!==(ol?'ol':'ul')){flushList();list=document.createElement(ol?'ol':'ul')}const li=document.createElement('li');inline(li,lm[2]);list.append(li);i++;continue}if(line.startsWith('>')){flushPara();flushList();const q=document.createElement('blockquote');inline(q,line.replace(/^>\s?/,''));host.append(q);i++;continue}para.push(line.trim());i++}flushPara();flushList();if(code!==null){const pre=document.createElement('pre');pre.textContent=code.join('\n');host.append(pre)}}
+function mdRender(text,host){
+ host.textContent='';
+ const lines=String(text||'').replaceAll('\r','').split('\n');
+ let i=0,paragraph=[],list=null,code=null,codeLang='';
+ const flushParagraph=()=>{if(!paragraph.length)return;const p=document.createElement('p');inline(p,paragraph.join(' '));host.append(p);paragraph=[]};
+ const flushList=()=>{if(!list)return;host.append(list);list=null};
+ while(i<lines.length){
+  const line=lines[i];
+  if(line.startsWith('```')){
+   flushParagraph();flushList();
+   if(code===null){code=[];codeLang=line.slice(3).trim()}
+   else{
+    const box=document.createElement('div');box.className='codeblock';
+    const head=document.createElement('div');head.className='cb-head';
+    const label=document.createElement('span');label.textContent=codeLang||'kod';
+    const copy=document.createElement('button');copy.className='btn dark sm';copy.textContent='Kopyala';
+    const pre=document.createElement('pre');pre.textContent=code.join('\n');
+    copy.addEventListener('click',()=>copyText(pre.textContent));
+    head.append(label,copy);box.append(head,pre);host.append(box);code=null;codeLang='';
+   }
+   i++;continue;
+  }
+  if(code!==null){code.push(line);i++;continue}
+  if(!line.trim()){flushParagraph();flushList();i++;continue}
+  const heading=/^(#{1,3})\s+(.+)$/.exec(line);
+  if(heading){
+   flushParagraph();flushList();
+   const element=document.createElement(`h${heading[1].length+1}`);inline(element,heading[2]);host.append(element);i++;continue;
+  }
+  const listItem=/^\s*([-*]|\d+\.)\s+(.+)$/.exec(line);
+  if(listItem){
+   flushParagraph();
+   const ordered=/\d+\./.test(listItem[1]);
+   if(!list||list.tagName.toLowerCase()!==(ordered?'ol':'ul')){flushList();list=document.createElement(ordered?'ol':'ul')}
+   const item=document.createElement('li');inline(item,listItem[2]);list.append(item);i++;continue;
+  }
+  if(line.startsWith('>')){flushParagraph();flushList();const quote=document.createElement('blockquote');inline(quote,line.replace(/^>\s?/,''));host.append(quote);i++;continue}
+  paragraph.push(line.trim());i++;
+ }
+ flushParagraph();flushList();
+ if(code!==null){const pre=document.createElement('pre');pre.textContent=code.join('\n');host.append(pre)}
+}
 
 /* NORA birincil AI; Solaris sunucu uç noktası yedek sağlayıcıdır. */
 const AI={available:()=>true};
@@ -182,7 +248,7 @@ window.localWebSearch=async function localWebSearch(query,options={}){
   const response=await fetch(endpoint,{headers:{Accept:'text/plain'},signal:controller.signal});
   if(!response.ok)throw new Error(response.status===429?'Web araması geçici kullanım sınırına ulaştı. Biraz sonra yeniden dene.':`Web araması yanıt vermedi (${response.status}).`);
   const body=(await response.text()).slice(0,50000),found=[];
-  const pattern=/(?:^|\s)(\d{1,2})\.\s*\[([^\]]{1,300})\]\((https?:\/\/[^)]+)\)\s*([\s\S]*?)(?=\s+\d{1,2}\.\s*\[|$)/g;
+  const pattern=/(\d{1,2})\.\s*\[([^\]]{1,300})\]\((https?:\/\/[^)]+)\)\s*([^\n]+)/g;
   for(const match of body.matchAll(pattern)){
    let href=match[3];try{
     let u=new URL(href);
@@ -192,8 +258,8 @@ window.localWebSearch=async function localWebSearch(query,options={}){
     if(!['https:','http:'].includes(u.protocol)||u.hostname.toLowerCase().endsWith('duckduckgo.com'))continue;
     u.hash='';href=u.href;
    }catch{continue}
-   const title=match[2].replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
-   const snippet=match[4].replace(/\[([^\]]+)\]\((?:https?:\/\/[^)]+)\)/g,'$1').replace(/<[^>]*>/g,' ').replace(/[*_`#]/g,'').replace(/\s+/g,' ').trim().slice(0,700);
+   const title=match[2].replaceAll('&amp;','&').replace(/\s+/g,' ').trim();
+   const snippet=match[4].replace(/\[([^\]]+)\]\((?:https?:\/\/[^)]+)\)/g,'$1').replace(/<[^>]+>/g,' ').replace(/[*_`#]/g,'').replace(/\s+/g,' ').trim().slice(0,700);
    if(title&&!found.some(item=>item.url===href))found.push({title,url:href,snippet,domain:new URL(href).hostname.replace(/^www\./,'')});
    if(found.length>=limit)break;
   }
@@ -217,15 +283,28 @@ async function askLocalAI(input,o={}){
   const role=message.role==='assistant'?'model':'user',parts=[];
   const content=typeof message.content==='string'?message.content:JSON.stringify(message.content);
   if(content)parts.push({text:content});
-  if(message.role==='user'&&o.images?.length){for(const file of Array.from(o.images).slice(0,4)){const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Görsel okunamadı.'));reader.readAsDataURL(file)});const comma=dataUrl.indexOf(',');parts.push({inline_data:{mime_type:file.type||'image/jpeg',data:dataUrl.slice(comma+1)}})}}
+  if(message.role==='user'&&o.images?.length){
+   const imageParts=await Promise.all(Array.from(o.images).slice(0,4).map(async file=>{
+    const dataUrl=await new Promise((resolve,reject)=>{
+     const reader=new FileReader();
+     reader.onload=()=>resolve(String(reader.result));
+     reader.onerror=()=>reject(new Error('Görsel okunamadı.'));
+     reader.readAsDataURL(file);
+    });
+    const comma=dataUrl.indexOf(',');
+    return {inline_data:{mime_type:file.type||'image/jpeg',data:dataUrl.slice(comma+1)}};
+   }));
+   parts.push(...imageParts);
+  }
   if(parts.length)contents.push({role,parts});
  }
  const containsImage=contents.some(m=>m.parts.some(p=>p.inline_data));
  if(!containsImage&&window.SolarisNoraAI){
   try{
-   const result=await window.SolarisNoraAI.askAI(contents.map(m=>({role:m.role==='model'?'assistant':m.role,content:m.parts.map(p=>p.text||'').join('\n')})),{signal:o.signal,maxOutputTokens:o.maxOutputTokens,timeoutMs:o.timeoutMs,codeOutput:o.codeOutput,browserRuntime:o.browserRuntime,onAgentProgress:event=>{window.SolarisAgentActivityProgress?.(event);if(event.type==='plan')o.onAgentProgress?.(event)},specialistProvider:store.get('atolye.agent.model','nora')});
+   const result=await window.SolarisNoraAI.askAI(contents.map(m=>({role:m.role==='model'?'assistant':m.role,content:m.parts.map(p=>p.text||'').join('\n')})),{signal:o.signal,maxOutputTokens:o.maxOutputTokens,timeoutMs:o.timeoutMs,codeOutput:o.codeOutput,browserRuntime:o.browserRuntime,studio:$('#cmode')?.value!=='cpp',studioProject:window.SolarisStudio?.getFilesSnapshot?.()||[],onAgentProgress:event=>{window.SolarisAgentActivityProgress?.(event);if(event.type==='plan')o.onAgentProgress?.(event)},specialistProvider:store.get('atolye.agent.model','nora')});
+   if(result.files?.length){try{if(!window.SolarisStudio?.applyFiles)throw new Error('Çoklu dosya stüdyosu yüklenemedi.');window.SolarisStudio.applyFiles(result.files,{replace:result.replaceProject})}catch(error){error.solarisStudioFailure=true;throw error}}
    const text=result.text.trim()+(result.truncated?'\n\n⚠ Solaris AI: Yanıt çıktı sınırına ulaştı; kod eksik olabilir. “Kaldığın yerden devam et” diye isteyebilirsin.':'');o.onText?.(text);return o.json?parseAIJson(text):{text,complete:result.complete,truncated:result.truncated,agentPlan:result.agentPlan};
-  }catch(error){if(o.signal?.aborted||error.solarisToolUsed||error.repetitionRejected)throw error;console.warn('NORA AI yanıt vermedi; Solaris yedek AI deneniyor.',error)}
+  }catch(error){if(o.signal?.aborted||error.solarisToolUsed||error.repetitionRejected||error.solarisStudioFailure)throw error;console.warn('NORA AI yanıt vermedi; Solaris yedek AI deneniyor.',error)}
  }
  const body={contents,generationConfig:{maxOutputTokens:Math.min(8192,Math.max(1,Number(o.maxOutputTokens)||2048)),temperature:0.55,frequencyPenalty:0.85,presencePenalty:0.65}};
  if(o.json)body.generationConfig.responseMimeType='application/json';
@@ -245,7 +324,7 @@ $('#fortune-ai-table')?.addEventListener('click',async()=>{
  const label=button.textContent;button.disabled=true;button.textContent=trUI('Tablo hazırlanıyor...');
  try{
   const language=langInfo(UIL.code)[2];
-  const result=await ask([{role:'user',content:`Kullanıcı isteği: ${description.trim()}\n\nYalnızca geçerli JSON nesnesi döndür: {\"title\":string,\"headers\":string[],\"rows\":(string|number)[][]}. Başlıkları ve hücre içeriklerini ${language} dilinde yaz. En fazla 15 sütun ve 100 veri satırı üret. Formül, HTML veya açıklama ekleme.`}],{json:true});
+  const result=await ask([{role:'user',content:`Kullanıcı isteği: ${description.trim()}\n\nYalnızca geçerli JSON nesnesi döndür: {"title":string,"headers":string[],"rows":(string|number)[][]}. Başlıkları ve hücre içeriklerini ${language} dilinde yaz. En fazla 15 sütun ve 100 veri satırı üret. Formül, HTML veya açıklama ekleme.`}],{json:true});
   if(!result||!Array.isArray(result.headers)||!result.headers.length)throw new Error(trUI('AI tablo oluşturulamadı.'));
   const added=window.fortuneSheetAddTable({title:result.title,headers:result.headers,rows:Array.isArray(result.rows)?result.rows:[]});
   if(!added)throw new Error(trUI('AI tablo oluşturulamadı.'));
@@ -277,7 +356,20 @@ const TEMPLATES=[{name:'Web sitesi',idea:'Modern, mobil uyumlu bir web sitesi ta
 const TONES={profesyonel:'Profesyonel ve net bir dil kullan.',samimi:'Samimi, doğal ve sıcak bir ton kullan.',resmi:'Resmî ve ölçülü bir ton kullan.',esprili:'Yerinde mizah kullanan, canlı bir ton kullan.',ogretici:'Sabırlı, açıklayıcı ve öğretici bir ton kullan.'};let pCtl=null,pBusy=false,lastPrompt='',promptTarget='ai';
 $('#prompt-target').addEventListener('click',e=>{const b=e.target.closest('[data-p-target]');if(!b)return;promptTarget=b.dataset.pTarget;$$('#prompt-target [data-p-target]').forEach(x=>x.classList.toggle('on',x===b))});
 function readPrompt(){return{idea:$('#idea').value.trim(),kind:$('#kind').value,count:Math.max(1,Math.min(10000,Number($('#count').value)||250)),lang:$('#lang').value,mode:$('#mode').value,target:$('#target').value,cppStandard:$('#cpp-standard').value,tone:$('#tone').value,extra:$('#extra').value.trim(),purpose:promptTarget}}
-function metaPrompt(p){const kind=p.kind==='auto'?(p.idea.match(/c\+\+|cpp|stl|qt|cmake|derleyici/i)?'cpp':p.idea.match(/kod|python|html|javascript|uygulama/i)?'kod':p.idea.match(/logo|resim|görsel|poster/i)?'gorsel':'yazi'):p.kind;const direct=p.purpose==='user';const purpose=direct?'Kullanıcı “Senin yapmanı istiyorum” seçti. Prompt yazma veya görevi başka bir AI’a devretme; kullanıcının istediği işi doğrudan yap ve tamamlanmış, kullanılabilir sonucu ver.':'Kullanıcı “Bir yapay zekâya söylemek istiyorum” seçti. Aşağıdaki bilgileri başka bir yapay zekânın doğrudan uygulayabileceği açık bir prompta dönüştür.';return`${direct?'Sen doğrudan işi yapan uzman bir asistansın.':'Sen deneyimli bir prompt mühendisisin.'}\n\nFİKİR: ${p.idea}\n\nKULLANIM AMACI: ${purpose}\nALAN: ${KIND_HINT[kind]}\nHEDEF ARAÇ: ${p.target}\nC++ STANDARDI: ${kind==='cpp'?p.cppStandard:'Uygulanmaz'}\nTON: ${TONES[p.tone]||'Uygun tonu kendin seç.'}\nEK BİLGİ: ${p.extra||'Yok'}\nDİL: ${p.lang}\nHEDEF UZUNLUK: ${p.count} kelime hedefle. Kabul edilen aralık ${Math.max(1,p.count-10)}–${p.count+20} kelimedir. Her boşlukla ayrılan parça bir kelimedir; başlıkları da say. Yanıtı bitirmeden önce sayımı kontrol et; aralık dışında kalıyorsa baştan üret ve kısa özetle yetinme.\n\n${direct?'Görevi doğrudan yerine getir. Gerekiyorsa açıklama, adımlar, örnek veya eksiksiz kod ekle. Yalnızca kullanıcıya teslim edilecek nihai cevabı yaz.':'Prompt şu unsurları içersin: Rol, Amaç, Bağlam, Görev, Uygulama adımları, Çıktı biçimi, Kalite ölçütleri ve kaçınılacak hatalar. Kullanıcının vermediği isim, tarih, marka veya veri uydurma; gerekiyorsa [doldurulacak alan] kullan. Çıktıda yalnızca son prompt olsun; giriş veya açıklama ekleme.'}`}
+function metaPrompt(p){
+ let kind=p.kind;
+ if(kind==='auto'){
+  if(/c\+\+|cpp|stl|qt|cmake|derleyici/i.test(p.idea))kind='cpp';
+  else if(/kod|python|html|javascript|uygulama/i.test(p.idea))kind='kod';
+  else if(/logo|resim|görsel|poster/i.test(p.idea))kind='gorsel';
+  else kind='yazi';
+ }
+ const direct=p.purpose==='user';
+ const purpose=direct?'Kullanıcı “Senin yapmanı istiyorum” seçti. Prompt yazma veya görevi başka bir AI’a devretme; kullanıcının istediği işi doğrudan yap ve tamamlanmış, kullanılabilir sonucu ver.':'Kullanıcı “Bir yapay zekâya söylemek istiyorum” seçti. Aşağıdaki bilgileri başka bir yapay zekânın doğrudan uygulayabileceği açık bir prompta dönüştür.';
+ const role=direct?'Sen doğrudan işi yapan uzman bir asistansın.':'Sen deneyimli bir prompt mühendisisin.';
+ const output=direct?'Görevi doğrudan yerine getir. Gerekiyorsa açıklama, adımlar, örnek veya eksiksiz kod ekle. Yalnızca kullanıcıya teslim edilecek nihai cevabı yaz.':'Prompt şu unsurları içersin: Rol, Amaç, Bağlam, Görev, Uygulama adımları, Çıktı biçimi, Kalite ölçütleri ve kaçınılacak hatalar. Kullanıcının vermediği isim, tarih, marka veya veri uydurma; gerekiyorsa [doldurulacak alan] kullan. Çıktıda yalnızca son prompt olsun; giriş veya açıklama ekleme.';
+ return`${role}\n\nFİKİR: ${p.idea}\n\nKULLANIM AMACI: ${purpose}\nALAN: ${KIND_HINT[kind]}\nHEDEF ARAÇ: ${p.target}\nC++ STANDARDI: ${kind==='cpp'?p.cppStandard:'Uygulanmaz'}\nTON: ${TONES[p.tone]||'Uygun tonu kendin seç.'}\nEK BİLGİ: ${p.extra||'Yok'}\nDİL: ${p.lang}\nHEDEF UZUNLUK: ${p.count} kelime hedefle. Kabul edilen aralık ${Math.max(1,p.count-10)}–${p.count+20} kelimedir. Her boşlukla ayrılan parça bir kelimedir; başlıkları da say. Yanıtı bitirmeden önce sayımı kontrol et; aralık dışında kalıyorsa baştan üret ve kısa özetle yetinme.\n\n${output}`;
+}
 function showResult(t,p){lastPrompt=t;$('#presult').hidden=false;$('#pout').textContent=t;$('#pmeta').textContent=countWords(t)+' kelime'+(p?' / '+p.count:'');$('#presult .spec-title').textContent=p?.purpose==='user'?'Hazır sonuç':'Hazır prompt';}
 function setPBusy(b){pBusy=b;$('#btn-make').disabled=b;$('#btn-clarify').disabled=b;$('#btn-stop').hidden=!b;$('#btn-make').textContent=b?'Hazırlanıyor...':'Prompt oluştur'}
 function histAdd(p,t){const a=jget('atolye.hist',[]);a.unshift({idea:p.idea,kind:p.kind,text:t,ts:Date.now()});jset('atolye.hist',a.slice(0,15));renderHist()}
@@ -291,7 +383,7 @@ async function generatePrompt(){
  $('#pmsg').textContent=p.purpose==='user'?'İstediğin işi yapıyor...':'Prompt hazırlanıyor...';
  $('#presult').hidden=true;
  try{
-  const goal=p.count,minWords=Math.max(1,goal-10),maxWords=goal+20,promptTokens=Math.min(8192,Math.max(1024,Math.ceil(goal*3)));let text='',adjustments=0;
+  const goal=p.count,minWords=Math.max(1,goal-10),maxWords=goal+20,promptTokens=Math.min(8192,Math.max(1024,Math.ceil(goal*3)));let text='';
   const system=p.purpose==='user'?'İşi doğrudan yapan, sonuç odaklı bir asistansın.':'Sen çok titiz, yaratıcı ve sonuç odaklı bir prompt mühendisliği asistanısın.';
   if(goal<=1800){
    const first=await ask(metaPrompt(p),{signal:pCtl.signal,system,maxOutputTokens:promptTokens});text=(first.text||'').trim();
@@ -337,7 +429,7 @@ function clearImageAttachment(revoke=true){if(revoke&&imageAttachment?.previewUr
 function forgetChatImages(){for(const message of chat){if(message.image?.startsWith('blob:'))URL.revokeObjectURL(message.image)}}
 function setImageAttachment(file,blob,previewUrl,width,height){imageAttachment={file,previewUrl,width,height};$('#image-attachment-preview').src=previewUrl;$('#image-attachment-name').textContent=`${file.name} · ${(file.size/1024).toFixed(0)} KB`;$('#image-attachment').hidden=false;$('#cplus-menu').hidden=true;$('#cplus').setAttribute('aria-expanded','false');$('#cin').focus();setCStatus('Görsel hazır. Nasıl düzenleneceğini yazıp Gönder’e bas.')}
 async function prepareImageAttachment(file){if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)){setCStatus('PNG, JPEG veya WebP görseli seç.',true);return}if(file.size>15*1024*1024){setCStatus('Görsel en fazla 15 MB olabilir.',true);return}try{const bitmap=await createImageBitmap(file);const scale=Math.min(1,511/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.floor(bitmap.width*scale));canvas.height=Math.max(1,Math.floor(bitmap.height*scale));canvas.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.84));if(!blob)throw new Error('Görsel küçültülemedi.');const safeName=(file.name.replace(/\.[^.]+$/,'')||'gorsel')+'.jpg';const safeFile=new File([blob],safeName,{type:'image/jpeg'});if(imageAttachment?.previewUrl)URL.revokeObjectURL(imageAttachment.previewUrl);setImageAttachment(safeFile,blob,URL.createObjectURL(blob),canvas.width,canvas.height)}catch(error){setCStatus(error.message||'Görsel okunamadı.',true)}}
-function saveChat(){jset('atolye.chat',chat.slice(-50).map(message=>({role:message.role,text:message.text}))) }async function nameChatSession(session){try{const source=session.messages.filter(m=>m.role==='user').map(m=>m.text).join('\n').slice(0,2500);if(false){const localTitle=(source.split('\n')[0]||'Yerel sohbet').replace(/\s+/g,' ').trim().slice(0,60);if(localTitle){session.title=localTitle;const i=chatSessions.findIndex(x=>x.id===session.id);if(i>=0){chatSessions[i]=session;jset('atolye.chat.sessions',chatSessions);renderChatHistory()}}return}const r=await ask('Bu sohbet için Türkçe, özgün ve 3-6 kelimelik kısa bir başlık üret. Önceki başlıkları tekrar etme. Yalnızca başlığı yaz, tırnak ve nokta kullanma.\n\nSOHBET:\n'+source,{system:'Sohbet başlığı editörüsün. Başlık kısa, açıklayıcı ve birbirinden farklı olsun.'});const title=(r.text||'').replace(/[\"“”'’.!?:;]/g,'').replace(/\s+/g,' ').trim().split('\n')[0].slice(0,60);if(title){session.title=title;const i=chatSessions.findIndex(x=>x.id===session.id);if(i>=0){chatSessions[i]=session;jset('atolye.chat.sessions',chatSessions);renderChatHistory()}}}catch{}}function archiveChat(){if(!chat.length)return;const first=chat.find(m=>m.role==='user');const session={id:Date.now()+Math.random(),title:'Başlık hazırlanıyor...',ts:Date.now(),messages:chat.slice(-50)};chatSessions.unshift(session);chatSessions=chatSessions.slice(0,20);jset('atolye.chat.sessions',chatSessions);renderChatHistory();nameChatSession(session)}function openChatSession(i){const session=chatSessions[i];if(!session)return;chat=session.messages.slice(-50);saveChat();renderChat();setCStatus('Eski sohbet açıldı.');$('#drawer').hidden=true}function deleteChatSession(i){chatSessions.splice(i,1);jset('atolye.chat.sessions',chatSessions);renderChatHistory()}function renderHistoryList(list){const q=($('#chat-search')?.value||'').trim().toLocaleLowerCase('tr-TR');list.textContent='';const matches=chatSessions.map((session,i)=>({session,i})).filter(({session})=>{if(!q)return true;return session.title.toLocaleLowerCase('tr-TR').includes(q)||session.messages.some(m=>String(m.text||'').toLocaleLowerCase('tr-TR').includes(q))});matches.forEach(({session,i})=>{const li=document.createElement('li'),main=document.createElement('div');main.className='h-main';const title=document.createElement('b');title.textContent=session.title;const sub=document.createElement('div');sub.className='hint';sub.textContent=new Date(session.ts).toLocaleString('tr-TR')+' · '+session.messages.length+' mesaj';main.append(title,sub);const actions=document.createElement('div');const open=document.createElement('button');open.className='btn sm';open.textContent='Aç';open.onclick=()=>openChatSession(i);const del=document.createElement('button');del.className='btn sm danger';del.textContent='Sil';del.onclick=()=>deleteChatSession(i);actions.append(open,del);li.append(main,actions);list.append(li)});if(!matches.length){const li=document.createElement('li');li.textContent=q?'Eşleşen sohbet yok.':'Henüz kayıtlı sohbet yok.';list.append(li)}}function renderChatHistory(){const box=$('#chat-history'),list=$('#chat-history-list');if(box&&list){list.textContent='';box.hidden=true}const drawerBox=$('#drawer-chat-history'),drawerList=$('#drawer-history-list'),drawer=$('#drawer .drawer');if(drawer)drawer.classList.toggle('chat-only',currentView==='chat');const drawerTitle=$('#drawer-title');if(drawerTitle)drawerTitle.textContent=currentView==='chat'?'Sohbet geçmişi':'Menü';if(!drawerBox||!drawerList)return;drawerBox.hidden=currentView!=='chat';if(currentView!=='chat')return;renderHistoryList(drawerList);if(chat.length){const first=chat.find(m=>m.role==='user'),li=document.createElement('li'),main=document.createElement('div'),title=document.createElement('b'),sub=document.createElement('div'),actions=document.createElement('div'),open=document.createElement('button');main.className='h-main';title.textContent=(first?.text||'Şu anki sohbet').slice(0,80);sub.className='hint';sub.textContent='Şu anki sohbet · '+chat.length+' mesaj';main.append(title,sub);open.className='btn sm';open.textContent='Devam et';open.onclick=()=>{drawerBox.hidden=true};actions.append(open);li.append(main,actions);drawerList.prepend(li)}}
+function saveChat(){jset('atolye.chat',chat.slice(-50).map(message=>({role:message.role,text:message.text}))) }async function nameChatSession(session){try{const source=session.messages.filter(m=>m.role==='user').map(m=>m.text).join('\n').slice(0,2500);if(false){const localTitle=(source.split('\n')[0]||'Yerel sohbet').replace(/\s+/g,' ').trim().slice(0,60);if(localTitle){session.title=localTitle;const i=chatSessions.findIndex(x=>x.id===session.id);if(i>=0){chatSessions[i]=session;jset('atolye.chat.sessions',chatSessions);renderChatHistory()}}return}const r=await ask('Bu sohbet için Türkçe, özgün ve 3-6 kelimelik kısa bir başlık üret. Önceki başlıkları tekrar etme. Yalnızca başlığı yaz, tırnak ve nokta kullanma.\n\nSOHBET:\n'+source,{system:'Sohbet başlığı editörüsün. Başlık kısa, açıklayıcı ve birbirinden farklı olsun.'});const title=(r.text||'').replace(/["“”'’.!?:;]/g,'').replace(/\s+/g,' ').trim().split('\n')[0].slice(0,60);if(title){session.title=title;const i=chatSessions.findIndex(x=>x.id===session.id);if(i>=0){chatSessions[i]=session;jset('atolye.chat.sessions',chatSessions);renderChatHistory()}}}catch{}}function archiveChat(){if(!chat.length)return;const first=chat.find(m=>m.role==='user');const session={id:Date.now()+Math.random(),title:'Başlık hazırlanıyor...',ts:Date.now(),messages:chat.slice(-50)};chatSessions.unshift(session);chatSessions=chatSessions.slice(0,20);jset('atolye.chat.sessions',chatSessions);renderChatHistory();nameChatSession(session)}function openChatSession(i){const session=chatSessions[i];if(!session)return;chat=session.messages.slice(-50);saveChat();renderChat();setCStatus('Eski sohbet açıldı.');$('#drawer').hidden=true}function deleteChatSession(i){chatSessions.splice(i,1);jset('atolye.chat.sessions',chatSessions);renderChatHistory()}function renderHistoryList(list){const q=($('#chat-search')?.value||'').trim().toLocaleLowerCase('tr-TR');list.textContent='';const matches=chatSessions.map((session,i)=>({session,i})).filter(({session})=>{if(!q)return true;return session.title.toLocaleLowerCase('tr-TR').includes(q)||session.messages.some(m=>String(m.text||'').toLocaleLowerCase('tr-TR').includes(q))});matches.forEach(({session,i})=>{const li=document.createElement('li'),main=document.createElement('div');main.className='h-main';const title=document.createElement('b');title.textContent=session.title;const sub=document.createElement('div');sub.className='hint';sub.textContent=new Date(session.ts).toLocaleString('tr-TR')+' · '+session.messages.length+' mesaj';main.append(title,sub);const actions=document.createElement('div');const open=document.createElement('button');open.className='btn sm';open.textContent='Aç';open.onclick=()=>openChatSession(i);const del=document.createElement('button');del.className='btn sm danger';del.textContent='Sil';del.onclick=()=>deleteChatSession(i);actions.append(open,del);li.append(main,actions);list.append(li)});if(!matches.length){const li=document.createElement('li');li.textContent=q?'Eşleşen sohbet yok.':'Henüz kayıtlı sohbet yok.';list.append(li)}}function renderChatHistory(){const box=$('#chat-history'),list=$('#chat-history-list');if(box&&list){list.textContent='';box.hidden=true}const drawerBox=$('#drawer-chat-history'),drawerList=$('#drawer-history-list'),drawer=$('#drawer .drawer');if(drawer)drawer.classList.toggle('chat-only',currentView==='chat');const drawerTitle=$('#drawer-title');if(drawerTitle)drawerTitle.textContent=currentView==='chat'?'Sohbet geçmişi':'Menü';if(!drawerBox||!drawerList)return;drawerBox.hidden=currentView!=='chat';if(currentView!=='chat')return;renderHistoryList(drawerList);if(chat.length){const first=chat.find(m=>m.role==='user'),li=document.createElement('li'),main=document.createElement('div'),title=document.createElement('b'),sub=document.createElement('div'),actions=document.createElement('div'),open=document.createElement('button');main.className='h-main';title.textContent=(first?.text||'Şu anki sohbet').slice(0,80);sub.className='hint';sub.textContent='Şu anki sohbet · '+chat.length+' mesaj';main.append(title,sub);open.className='btn sm';open.textContent='Devam et';open.onclick=()=>{drawerBox.hidden=true};actions.append(open);li.append(main,actions);drawerList.prepend(li)}}
 function bubble(m){const b=document.createElement('div');b.className='bub '+(m.role==='user'?'user':'ai');if(m.role==='user'){b.append(document.createTextNode(m.text||''));if(m.image){const image=document.createElement('img');image.className='chat-image';image.src=m.image;image.alt='Sohbete eklenen görsel';b.append(image)}}else{const body=document.createElement('div');body.className='md';mdRender(m.text,body);b.append(body);if(m.image){const image=document.createElement('img');image.className='chat-image';image.src=m.image;image.alt='AI tarafından düzenlenen görsel';b.append(image);const link=document.createElement('a');link.className='btn sm';link.href=m.image;link.download='ai-gorsel-duzenleme.png';link.textContent='Görseli indir';const acts=document.createElement('div');acts.className='acts';acts.append(link);b.append(acts)}else{const acts=document.createElement('div');acts.className='acts';const cp=document.createElement('button');cp.className='btn sm';cp.textContent='Kopyala';cp.onclick=()=>copyText(m.text);acts.append(cp);if(m===chat.at(-1)&&!m.text.startsWith('Uzun metin hazırlandı:')){const re=document.createElement('button');re.className='btn sm';re.textContent='Tekrar üret';re.onclick=()=>sendChat('',true);acts.append(re)}b.append(acts)}}return b}
 function renderChat(){const el=$('#msgs');el.textContent='';if(chat.length)chat.forEach(m=>el.append(bubble(m)));el.scrollTop=el.scrollHeight}
 async function sendChat(text,regenerate=false){

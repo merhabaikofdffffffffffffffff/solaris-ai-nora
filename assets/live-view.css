@@ -32,9 +32,22 @@
 .live-preview-empty>span{font-size:34px;color:#8290a7}
 .live-preview-empty strong{font-size:13px;color:#e8eef7}
 .live-preview-empty small{max-width:260px;font-size:11px}
-.live-code-pane{flex-direction:column;background:var(--out);color:var(--outText)}
+.live-code-pane{flex-direction:row;background:var(--out);color:var(--outText)}
 .live-code-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid #ffffff20;color:#aab8cf;font-size:11px}
 .live-code-pane pre{flex:1;min-height:0;overflow:auto;margin:0;padding:12px;color:var(--outText);font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.live-file-sidebar{display:flex;flex:0 0 190px;flex-direction:column;min-width:130px;overflow:hidden;border-right:1px solid #ffffff20;background:var(--out);color:var(--outText)}
+.live-editor-pane{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;background:var(--out)}
+.live-editor-pane .live-code-heading,.live-file-sidebar .live-code-heading{min-height:40px;color:#aab8cf}
+.live-file-tree{flex:1;min-height:0;overflow:auto;padding:6px}
+.live-file-folder{color:#aab8cf;font-size:12px}
+.live-file-folder summary{padding:5px 6px;cursor:pointer;list-style-position:inside}
+.live-file-children{padding-left:12px}
+.live-file-item{display:block;width:100%;overflow:hidden;border:0;border-radius:6px;background:transparent;padding:5px 7px;color:var(--outText);text-align:left;text-overflow:ellipsis;white-space:nowrap;font:11.5px var(--mono)}
+.live-file-item:hover,.live-file-item[aria-selected="true"]{background:#263650;color:#fff}
+.live-file-empty{margin:8px;color:#aab8cf;font-size:11px}
+.live-code-editor{display:block;flex:1;width:100%;min-height:0;resize:none;border:0;border-radius:0;background:var(--out);padding:14px;color:var(--outText);font:12px/1.65 var(--mono);tab-size:2}
+.live-code-editor:focus{outline:2px solid var(--blue);outline-offset:-2px}
+.live-actions .live-download{max-width:170px;padding:5px 8px;color:var(--ink);font-size:10.5px}
 .live-activity{flex:none;max-height:32%;min-height:82px;overflow:auto;padding:10px 12px;border-top:1px solid var(--line);font-size:11px}
 .live-activity-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .live-activity-heading strong{font-size:11px}
@@ -56,4 +69,6 @@
  .chat-workspace{grid-template-rows:minmax(420px,68vh) minmax(300px,44vh)}
  .live-tab{padding:6px 7px;font-size:10.5px}
  .live-window-title,.live-browser-toolbar{padding-left:8px;padding-right:8px}
+ .live-file-sidebar{flex-basis:125px;min-width:110px}
+ .live-actions .live-download{max-width:118px;white-space:normal;line-height:1.2}
 }
