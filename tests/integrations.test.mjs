@@ -12,6 +12,56 @@ function authenticatedEnv(extra = {}) {
   return { DB: { prepare() { return statement; } }, ...extra };
 }
 
+test('Workers AI receives the updated temperature and repetition penalties', async () => {
+  let generationOptions;
+  const env = authenticatedEnv({
+    AI: {
+      async run(_model, options) {
+        generationOptions = options;
+        return { response: 'Yanıt.' };
+      },
+    },
+  });
+  const response = await worker.fetch(new Request('https://solaris.example/api/generate', {
+    method: 'POST',
+    headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.230', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Soru?' }] }] }),
+  }), env);
+
+  assert.equal(response.status, 200);
+  assert.equal(generationOptions.temperature, 0.45);
+  assert.equal(generationOptions.frequency_penalty, 0.75);
+  assert.equal(generationOptions.presence_penalty, 0.5);
+});
+
+test('Ollama worker requests use repetition penalties in options', async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody;
+  globalThis.fetch = async (_url, init) => {
+    requestBody = JSON.parse(init.body);
+    return new Response(JSON.stringify({ message: { content: 'Yanıt.' } }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://solaris.example/api/generate', {
+      method: 'POST',
+      headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.231', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Soru?' }] }] }),
+    }), authenticatedEnv({ SOLARIS_AI_URL: 'https://ai.example', SOLARIS_AI_TOKEN: 'test-token' }));
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(requestBody.options, {
+      temperature: 0.45,
+      frequency_penalty: 0.75,
+      presence_penalty: 0.5,
+      repeat_penalty: 1.25,
+      repeat_last_n: 128,
+      num_predict: 2048,
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('integration status is keyless-safe and E2B is disabled by default', async () => {
   const response = await worker.fetch(new Request('https://solaris.example/api/integrations/status'), {});
   assert.equal(response.status, 200);

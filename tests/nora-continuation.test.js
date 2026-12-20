@@ -52,7 +52,11 @@ test('continues code output up to eight times and preserves exact chunk whitespa
   assert.equal(result.truncated, false);
   assert.equal(requests.length, 4);
   for (const request of requests) assert.equal(request.max_tokens, 8192);
-  for (const request of requests) assert.equal(request.temperature, 0.15);
+  for (const request of requests) {
+    assert.equal(request.temperature, 0.45);
+    assert.equal(request.frequency_penalty, 0.75);
+    assert.equal(request.presence_penalty, 0.5);
+  }
 });
 
 test('uses Ax private reasoning and structured final answer without changing provider history', async () => {
@@ -82,18 +86,61 @@ test('uses Ax private reasoning and structured final answer without changing pro
 
   assert.equal(result.text, 'Doğrulanmış son yanıt.');
   assert.equal(axCalls.length, 1);
+  assert.match(axCalls[0].signature, /previousAssistant:string, repetitionDetected:boolean/);
   assert.match(axCalls[0].signature, /reasoning!:string, finalAnswer:string/);
   assert.match(axCalls[0].input.conversation, /assistant: Önceki yanıt\./);
   assert.match(axCalls[0].input.conversation, /user: Bu son sorum\./);
   assert.equal(axCalls[0].input.draftAnswer, 'Taslak yanıt.');
-  assert.equal(axCalls[0].client.config.config.temperature, 0.15);
-  assert.equal(requests[0].temperature, 0.15);
-  assert.equal(requests[1].temperature, 0.15);
+  assert.equal(axCalls[0].input.previousAssistant, 'Önceki yanıt.');
+  assert.equal(axCalls[0].input.repetitionDetected, false);
+  assert.equal(axCalls[0].client.config.config.temperature, 0.45);
+  assert.equal(axCalls[0].client.config.config.frequencyPenalty, 0.75);
+  assert.equal(axCalls[0].client.config.config.presencePenalty, 0.5);
+  for (const request of requests) {
+    assert.equal(request.temperature, 0.45);
+    assert.equal(request.frequency_penalty, 0.75);
+    assert.equal(request.presence_penalty, 0.5);
+  }
   assert.deepEqual(progress.map((event) => event.message), [
     'NORA yanıtı oluşturuyor...',
     'Ax yanıtı gözden geçiriyor...',
     'Ax yanıt kontrolünü tamamladı.',
   ]);
+});
+
+test('asks Ax to rewrite drafts that repeat an earlier answer or a sentence internally', async () => {
+  const cases = [
+    {
+      messages: [
+        { role: 'user', content: 'Explain the solar system.' },
+        { role: 'assistant', content: 'Güneş sistemi sekiz gezegenden oluşur. Dünya bu gezegenlerden biridir. Mars.' },
+        { role: 'user', content: 'Summarize it.' },
+      ],
+      draft: 'Güneş sistemi sekiz gezegenden oluşur. Dünya bu gezegenlerden biridir.',
+    },
+    {
+      messages: [{ role: 'user', content: 'Be concise.' }],
+      draft: 'Yanıt kısa ve doğrudandır. Yanıt kısa ve doğrudandır.',
+    },
+  ];
+
+  for (const example of cases) {
+    let axInput;
+    const axModule = {
+      ai: (config) => ({ config }),
+      ax: () => ({
+        forward: async (_client, input) => {
+          axInput = input;
+          return { finalAnswer: 'Kısa ve konuya odaklanan yeni yanıt.' };
+        },
+      }),
+    };
+    const ai = loadNora([{ text: example.draft, reason: 'stop' }], [], [], undefined, [], [], axModule);
+    const result = await ai.askAI(example.messages);
+    assert.equal(axInput.repetitionDetected, true);
+    assert.equal(axInput.draftAnswer, example.draft);
+    assert.equal(result.text, 'Kısa ve konuya odaklanan yeni yanıt.');
+  }
 });
 
 test('reports unresolved truncation after eight continuation attempts', async () => {
