@@ -3,9 +3,24 @@
   const escapedStyleEnd = String.raw`<\/style`;
   const escapedScriptEnd = String.raw`<\/script`;
   const htmlTags = new Set([
-    'a', 'article', 'body', 'button', 'canvas', 'div', 'footer', 'form', 'h1', 'h2', 'h3', 'h4',
-    'h5', 'h6', 'head', 'header', 'html', 'img', 'input', 'li', 'main', 'nav', 'ol', 'p',
-    'script', 'section', 'style', 'svg', 'table', 'ul',
+    'a', 'abbr', 'address', 'area', 'article', 'aside', 'audio', 'b', 'base', 'bdi', 'bdo',
+    'blockquote', 'body', 'br', 'button', 'canvas', 'caption', 'cite', 'code', 'col', 'colgroup',
+    'data', 'datalist', 'dd', 'del', 'details', 'dfn', 'dialog', 'div', 'dl', 'dt', 'em', 'embed',
+    'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'head', 'header', 'hgroup', 'hr', 'html', 'i', 'iframe', 'img', 'input', 'ins', 'kbd', 'label',
+    'legend', 'li', 'link', 'main', 'map', 'mark', 'menu', 'meta', 'meter', 'nav', 'noscript',
+    'object', 'ol', 'optgroup', 'option', 'output', 'p', 'param', 'picture', 'pre', 'progress', 'q',
+    'rp', 'rt', 'ruby', 's', 'samp', 'script', 'search', 'section', 'select', 'slot', 'small',
+    'source', 'span', 'strong', 'style', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'template',
+    'textarea', 'tfoot', 'th', 'thead', 'time', 'title', 'tr', 'track', 'u', 'ul', 'var', 'video',
+    'wbr', 'svg', 'animate', 'animatemotion', 'animatetransform', 'circle', 'clippath', 'defs',
+    'desc', 'ellipse', 'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite',
+    'feconvolvematrix', 'fediffuselighting', 'fedisplacementmap', 'fedistantlight', 'fedropshadow',
+    'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr', 'fegaussianblur', 'feimage', 'femerge',
+    'femergenode', 'femorphology', 'feoffset', 'fepointlight', 'fespecularlighting', 'fespotlight',
+    'fetile', 'feturbulence', 'filter', 'foreignobject', 'g', 'image', 'line', 'lineargradient',
+    'marker', 'mask', 'metadata', 'mpath', 'path', 'pattern', 'polygon', 'polyline', 'radialgradient',
+    'rect', 'set', 'stop', 'switch', 'symbol', 'text', 'textpath', 'tspan', 'use', 'view',
   ]);
   const toolLabels = {
     web_search: 'Web araması',
@@ -43,7 +58,8 @@
   function containsHtmlTag(code) {
     if (/<!doctype\s+html\b/i.test(code)) return true;
     for (const match of String(code || '').matchAll(/<\/?([a-z][a-z0-9-]*)\b/gi)) {
-      if (htmlTags.has(match[1].toLowerCase())) return true;
+      const tagName = match[1].toLowerCase();
+      if (htmlTags.has(tagName) || tagName.includes('-')) return true;
     }
     return false;
   }

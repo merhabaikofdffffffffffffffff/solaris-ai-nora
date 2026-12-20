@@ -97,6 +97,14 @@ test('detects HTML markup in unlabeled fences and plain-text replies', () => {
   assert.match(fragment.document, /<body><h1>Merhaba<\/h1><\/body>/i);
 });
 
+test('renders common inline HTML elements instead of showing the source as code', () => {
+  const liveView = loadLiveView();
+  const preview = liveView.extractPreview('```html\n<span class="badge">Hazır</span><label for="name">Ad</label>\n```');
+
+  assert.match(preview.document, /<span class="badge">Hazır<\/span><label for="name">Ad<\/label>/);
+  assert.doesNotMatch(preview.document, /&lt;span/);
+});
+
 test('finds the latest assistant code in recent chat history for preview commands', () => {
   const classes = new Set(['live-view-hidden']);
   const workspace = { classList: { remove: (name) => classes.delete(name) } };
@@ -210,5 +218,6 @@ test('NORA system instructions request complete UI implementations in a single H
   const source = fs.readFileSync(path.join(__dirname, '../assets/nora-ai.js'), 'utf8');
   assert.match(source, /Kullanıcı görsel bir arayüz, uygulama, oyun veya web sayfası istediğinde/);
   assert.match(source, /her zaman tek bir eksiksiz \\\`\\\`\\\`html kod bloğu içinde ver/);
-  assert.match(source, /harici API, kütüphane veya CDN'ye bağımlı olma/);
+  assert.match(source, /harici API\/kütüphane\/CDN'ye bağımlı olmasın/);
+  assert.match(source, /JSX\/TSX veya derleme gerektiren framework kodu kullanma/);
 });
