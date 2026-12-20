@@ -4,15 +4,19 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function loadNora(responses, requests, integrationCalls = [], localWebSearch, serverResponses = [], serverRequests = []) {
-  const window = { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1 };
+function loadNora(responses, requests, integrationCalls = [], localWebSearch, serverResponses = [], serverRequests = [], axModule) {
+  const defaultAx = {
+    ai: (config) => ({ config }),
+    ax: () => ({ forward: async (_client, input) => ({ finalAnswer: input.draftAnswer }) }),
+  };
+  const window = { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, SolarisAx: axModule || defaultAx };
   if (localWebSearch) window.localWebSearch = localWebSearch;
   const context = {
     window,
     document: { createElement: () => ({ getContext: () => null }) },
     navigator: { userAgent: 'Node test', language: 'tr-TR', hardwareConcurrency: 4, maxTouchPoints: 0 },
     screen: { width: 1280, height: 800 },
-    Intl, Date, Math, AbortController, DOMException, setTimeout, clearTimeout,
+    Intl, Date, Math, AbortController, DOMException, Headers, setTimeout, clearTimeout,
     fetch: async (_url, init = {}) => {
       if (_url === '/api/integrations/status') return { ok: true, json: async () => ({ firecrawl: { enabled: true }, composio: { enabled: false } }) };
       if (_url === '/api/integrations/firecrawl/scrape') {
@@ -48,6 +52,42 @@ test('continues code output up to eight times and preserves exact chunk whitespa
   assert.equal(result.truncated, false);
   assert.equal(requests.length, 4);
   for (const request of requests) assert.equal(request.max_tokens, 8192);
+  for (const request of requests) assert.equal(request.temperature, 0.15);
+});
+
+test('uses Ax private reasoning and structured final answer without changing provider history', async () => {
+  const requests = [];
+  const axCalls = [];
+  const axModule = {
+    ai: (config) => ({ config }),
+    ax: (signature) => ({
+      forward: async (client, input, options) => {
+        axCalls.push({ signature, client, input, options });
+        await client.config.options.fetch('https://ax-bridge.invalid/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer placeholder', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'openai-fast', temperature: client.config.config.temperature, messages: [] }),
+        });
+        return { reasoning: 'private analysis', finalAnswer: 'Doğrulanmış son yanıt.' };
+      },
+    }),
+  };
+  const ai = loadNora([{ text: 'Taslak yanıt.', reason: 'stop' }], requests, [], undefined, [], [], axModule);
+  const result = await ai.askAI([
+    { role: 'user', content: 'Sorumu yanıtla.' },
+    { role: 'assistant', content: 'Önceki yanıt.' },
+    { role: 'user', content: 'Bu son sorum.' },
+  ]);
+
+  assert.equal(result.text, 'Doğrulanmış son yanıt.');
+  assert.equal(axCalls.length, 1);
+  assert.match(axCalls[0].signature, /reasoning!:string, finalAnswer:string/);
+  assert.match(axCalls[0].input.conversation, /assistant: Önceki yanıt\./);
+  assert.match(axCalls[0].input.conversation, /user: Bu son sorum\./);
+  assert.equal(axCalls[0].input.draftAnswer, 'Taslak yanıt.');
+  assert.equal(axCalls[0].client.config.config.temperature, 0.15);
+  assert.equal(requests[0].temperature, 0.15);
+  assert.equal(requests[1].temperature, 0.15);
 });
 
 test('reports unresolved truncation after eight continuation attempts', async () => {

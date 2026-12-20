@@ -34,7 +34,7 @@ function toMessages(payload) { if(!Array.isArray(payload?.contents))return []; r
 async function callModel(messages,{json=false,maxOutputTokens=2048,signal}={}) {
   const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); if(signal)signal.addEventListener('abort',()=>controller.abort(),{once:true});
   try {
-    const upstream=await fetch(`${AI_URL}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:AI_MODEL,messages,stream:false,format:json?'json':undefined,options:{temperature:0.4,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))}}),signal:controller.signal});
+    const upstream=await fetch(`${AI_URL}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:AI_MODEL,messages,stream:false,format:json?'json':undefined,options:{temperature:0.15,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))}}),signal:controller.signal});
     const data=await upstream.json().catch(()=>({})); if(!upstream.ok)throw new Error(data?.error||`Yerel AI sunucusu (${upstream.status})`);
     const text=data?.message?.content||data?.response||''; if(!String(text).trim())throw new Error('Yerel model boş yanıt verdi.'); return String(text).trim();
   } catch(error) { if(error.name==='AbortError')throw Object.assign(new Error('Yerel AI yanıtı zaman aşımına uğradı.'),{status:504}); if(error.cause?.code==='ECONNREFUSED'||/fetch failed|ECONNREFUSED/i.test(error.message))throw Object.assign(new Error('Yerel AI sunucusuna ulaşılamadı. Ollama ve modeli başlatın.'),{status:503}); throw error; }

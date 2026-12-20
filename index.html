@@ -226,7 +226,7 @@ async function askLocalAI(input,o={}){
    const text=result.text.trim()+(result.truncated?'\n\n⚠ Solaris AI: Yanıt çıktı sınırına ulaştı; kod eksik olabilir. “Kaldığın yerden devam et” diye isteyebilirsin.':'');o.onText?.(text);return o.json?parseAIJson(text):{text,complete:result.complete,truncated:result.truncated,agentPlan:result.agentPlan};
   }catch(error){if(o.signal?.aborted||error.solarisToolUsed)throw error;console.warn('NORA AI yanıt vermedi; Solaris yedek AI deneniyor.',error)}
  }
- const body={contents,generationConfig:{maxOutputTokens:Math.min(8192,Math.max(1,Number(o.maxOutputTokens)||2048))}};
+ const body={contents,generationConfig:{maxOutputTokens:Math.min(8192,Math.max(1,Number(o.maxOutputTokens)||2048)),temperature:0.15}};
  if(o.json)body.generationConfig.responseMimeType='application/json';
  const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:o.signal});
  const data=await response.json().catch(()=>({}));

@@ -87,7 +87,7 @@ async function callLocal(messages,env,{json=false,maxOutputTokens=2048}={}) {
   const base=localUrl(env);
   if(!base&&env.AI){
     try{
-      const result=await env.AI.run(workersAiModel(env),{messages,max_tokens:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048)),temperature:0.4});
+      const result=await env.AI.run(workersAiModel(env),{messages,max_tokens:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048)),temperature:0.15});
       const text=result?.response||result?.text||'';
       if(!String(text).trim())throw new Error('Cloudflare Workers AI boş yanıt verdi.');
       return String(text).trim();
@@ -99,7 +99,7 @@ async function callLocal(messages,env,{json=false,maxOutputTokens=2048}={}) {
   if(!String(env.SOLARIS_AI_TOKEN||'').trim())throw Object.assign(new Error('SOLARIS_AI_TOKEN yapılandırılmamış.'),{status:503});
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
   try{
-    const body={model:env.SOLARIS_AI_MODEL||DEFAULT_MODEL,messages,stream:false,format:json?'json':undefined,options:{temperature:0.4,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))}};
+    const body={model:env.SOLARIS_AI_MODEL||DEFAULT_MODEL,messages,stream:false,format:json?'json':undefined,options:{temperature:0.15,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))}};
     const r=await fetch(`${base}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${env.SOLARIS_AI_TOKEN}`},body:JSON.stringify(body),signal:controller.signal});
     const data=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(data?.error||`Yerel AI sunucusu (${r.status})`);

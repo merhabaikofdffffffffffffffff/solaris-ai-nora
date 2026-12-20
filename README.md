@@ -8,6 +8,8 @@ Solaris’in AI Atölyesi artık [`ai` deposundaki NORA AI motorunu](https://git
 
 İstemcide sağlayıcı API anahtarı tutulmaz. NORA erişimi uygulamaya ağ isteği gerektirir; harici sağlayıcı kullanım koşulları geçerlidir. `GET /healthz` uygulamanın canlılığını, `GET /api/status` Solaris yedek AI yapılandırmasını gösterir.
 
+Metin yanıtları ayrıca tarayıcıda `https://esm.sh/@ax-llm/ax` üzerinden tembel yüklenen Ax imzasıyla yapılandırılmış bir son kontrolden geçer; model ağırlığı indirilmez. Ax'ın iç `reasoning!` alanı kullanıcıya gösterilmez, yalnızca `finalAnswer` kullanılır. Bu katman mevcut NORA API isteğini ve konuşma/araç bağlamını korur; sağlayıcı kabul ederse yanıtı ikinci bir düşük sıcaklıklı istekle düzenler. Ax yüklenemez veya doğrulanmış alan üretemezse mevcut NORA taslağı korunur ve hata konsola bildirilir. Tüm metin AI sağlayıcı isteklerinde sıcaklık `0.15` olarak sabitlenmiştir. Yapılandırılmış çıktı ve düşük sıcaklık yanıt biçimini iyileştirmeye yardımcı olur, ancak modelin olgusal doğruluğunu garanti etmez.
+
 ## Planlama ve araç kullanan ajan
 
 NORA, [OpenManus](https://github.com/FoundationAgents/OpenManus) projesindeki ajan yaklaşımını Solaris'in JavaScript/Cloudflare mimarisine uyarlar: çok adımlı görevlerde en fazla 5 adımlı plan oluşturur, ilerlemeyi sohbet sırasında gösterir ve researcher, analyst, coder veya reviewer rolünde en fazla 3 uzman alt ajana görev verebilir. Ayarlar'dan uzman alt ajanlar için NORA veya Solaris Worker modeli (Cloudflare Workers AI ya da yapılandırılmış Ollama) seçilebilir. Güncel bilgi için mevcut web aramasını, herkese açık HTTPS sayfalarını salt-okunur açmak için Firecrawl'ı; yapılandırılmışsa Composio ve tarayıcı içi WebContainer araçlarını kullanabilir. Bir istekte en fazla 16 araç çağrısı yapılır.
