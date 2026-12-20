@@ -32,11 +32,56 @@ test('builds a preview from HTML, CSS, and JavaScript fences with a restrictive 
   assert.match(preview.source, /<main><h1>Demo<\/h1><\/main>/);
 });
 
-test('ignores ordinary replies and non-HTML code examples', () => {
+test('ignores ordinary replies and safely previews generic code blocks', () => {
   const liveView = loadLiveView();
   assert.equal(liveView.extractPreview('Yanıt burada.'), null);
-  assert.equal(liveView.extractPreview('```javascript\nconsole.log("hello");\n```'), null);
+  const javascript = liveView.extractPreview('```javascript\nconsole.log("hello");\n```');
+  assert.match(javascript.document, /<script>[\s\S]*console\.log\("hello"\);[\s\S]*<\/script>/);
+  const python = liveView.extractPreview('```python\nprint("<script>alert(1)</script>")\n```');
+  assert.match(python.document, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.ok(liveView.extractPreview('```html\n<h1>Başlık</h1>\n```'));
+});
+
+test('detects partial UI code as soon as the draft arrives and opens the preview', () => {
+  const classes = new Set(['live-view-hidden']);
+  const workspace = { classList: { remove: (name) => classes.delete(name) } };
+  const button = { textContent: '', setAttribute() {} };
+  let focused = false;
+  const previewTab = { click() {}, focus: () => { focused = true; } };
+  const iframe = { srcdoc: '', hidden: true };
+  const empty = { hidden: false };
+  const code = { textContent: '' };
+  const state = { textContent: '', hidden: false };
+  const status = { textContent: '' };
+  const node = () => ({ textContent: '', hidden: false, append() {} });
+  const indicator = { classList: { toggle() {} } };
+  const elements = {
+    '.chat-workspace': workspace,
+    '#live-view-open': button,
+    '#live-preview-tab': previewTab,
+    '#live-preview-frame': iframe,
+    '#live-preview-empty': empty,
+    '#live-code-text': code,
+    '#live-activity-state': state,
+    '#live-status-text': status,
+    '#live-goal': node(),
+    '#live-plan': node(),
+    '#live-events': node(),
+    '.live-status-indicator': indicator,
+  };
+  const liveView = loadLiveView({
+    readyState: 'loading',
+    addEventListener() {},
+    querySelector: (selector) => elements[selector] || null,
+  });
+
+  liveView.start('Create an interface');
+  liveView.progress({ type: 'draft', text: '```html\n<div class="app">' });
+
+  assert.equal(classes.has('live-view-hidden'), false);
+  assert.equal(focused, true);
+  assert.equal(iframe.hidden, false);
+  assert.match(iframe.srcdoc, /<div class="app">/);
 });
 
 test('detects HTML markup in unlabeled fences and plain-text replies', () => {
@@ -48,6 +93,44 @@ test('detects HTML markup in unlabeled fences and plain-text replies', () => {
   assert.match(fenced.document, /<!DOCTYPE html>/i);
   assert.match(plain.document, /<html><head>[\s\S]*Content-Security-Policy[\s\S]*<\/head><body><h1>Merhaba<\/h1><\/body><\/html>/i);
   assert.match(fragment.document, /<body><h1>Merhaba<\/h1><\/body>/i);
+});
+
+test('finds the latest assistant code in recent chat history for preview commands', () => {
+  const classes = new Set(['live-view-hidden']);
+  const workspace = { classList: { remove: (name) => classes.delete(name) } };
+  const button = { textContent: '', setAttribute() {} };
+  const previewTab = { click() {}, focus() {} };
+  const iframe = { srcdoc: '', hidden: true };
+  const empty = { hidden: false };
+  const code = { textContent: '' };
+  const status = { textContent: '' };
+  const elements = {
+    '.chat-workspace': workspace,
+    '#live-view-open': button,
+    '#live-preview-tab': previewTab,
+    '#live-preview-frame': iframe,
+    '#live-preview-empty': empty,
+    '#live-code-text': code,
+    '#live-status-text': status,
+  };
+  const liveView = loadLiveView({
+    readyState: 'loading',
+    addEventListener() {},
+    querySelector: (selector) => elements[selector] || null,
+  });
+  const history = [
+    { role: 'assistant', text: '```html\n<div id="old">old</div>\n```' },
+    { role: 'user', text: 'Update the page.' },
+    { role: 'assistant', text: '```html\n<div id="latest">latest</div>\n```' },
+    { role: 'user', text: 'önizlemeye koy' },
+  ];
+
+  assert.equal(liveView.isPreviewCommand('önizlemeye koy'), true);
+  assert.equal(liveView.isPreviewCommand('Live View aç'), true);
+  assert.equal(liveView.showRecentCode(history), true);
+  assert.match(iframe.srcdoc, /id="latest"/);
+  assert.doesNotMatch(iframe.srcdoc, /id="old"/);
+  assert.equal(liveView.showRecentCode([{ role: 'assistant', text: 'Sıradan yanıt.' }]), false);
 });
 
 test('combines separately fenced HTML, CSS, and JavaScript into one sandbox document', () => {

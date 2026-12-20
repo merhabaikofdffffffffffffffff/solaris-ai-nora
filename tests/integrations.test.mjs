@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import worker from '../worker/index.mjs';
 
+const require = createRequire(import.meta.url);
+const { callModel, toMessages } = require('../server.js');
 const json = async (response) => response.json();
 
 function authenticatedEnv(extra = {}) {
@@ -29,9 +32,9 @@ test('Workers AI receives the updated temperature and repetition penalties', asy
   }), env);
 
   assert.equal(response.status, 200);
-  assert.equal(generationOptions.temperature, 0.45);
-  assert.equal(generationOptions.frequency_penalty, 0.75);
-  assert.equal(generationOptions.presence_penalty, 0.5);
+  assert.equal(generationOptions.temperature, 0.55);
+  assert.equal(generationOptions.frequency_penalty, 0.85);
+  assert.equal(generationOptions.presence_penalty, 0.65);
 });
 
 test('Ollama worker requests use repetition penalties in options', async () => {
@@ -45,15 +48,55 @@ test('Ollama worker requests use repetition penalties in options', async () => {
     const response = await worker.fetch(new Request('https://solaris.example/api/generate', {
       method: 'POST',
       headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.231', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Soru?' }] }] }),
+      body: JSON.stringify({ contents: [
+        { role: 'user', parts: [{ text: 'İlk soru.' }] },
+        { role: 'model', parts: [{ text: 'Aynı yanıt.' }] },
+        { role: 'assistant', parts: [{ text: ' Aynı   yanıt! ' }] },
+        { role: 'user', parts: [{ text: 'Son soru.' }] },
+      ] }),
     }), authenticatedEnv({ SOLARIS_AI_URL: 'https://ai.example', SOLARIS_AI_TOKEN: 'test-token' }));
 
     assert.equal(response.status, 200);
     assert.deepEqual(requestBody.options, {
-      temperature: 0.45,
-      frequency_penalty: 0.75,
-      presence_penalty: 0.5,
-      repeat_penalty: 1.25,
+      temperature: 0.55,
+      frequency_penalty: 0.85,
+      presence_penalty: 0.65,
+      repeat_penalty: 1.3,
+      repeat_last_n: 128,
+      num_predict: 2048,
+    });
+    assert.equal(requestBody.messages.filter((message) => message.role === 'assistant' && /Aynı yanıt/i.test(message.content)).length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Node server history cleaning removes consecutive duplicate assistant answers', () => {
+  const messages = toMessages({ contents: [
+    { role: 'user', parts: [{ text: 'Soru.' }] },
+    { role: 'model', parts: [{ text: 'Aynı yanıt.' }] },
+    { role: 'assistant', parts: [{ text: ' Aynı   yanıt! ' }] },
+    { role: 'user', parts: [{ text: 'Devam.' }] },
+  ] });
+
+  assert.equal(messages.filter((message) => message.role === 'assistant').length, 1);
+  assert.deepEqual(messages.map((message) => message.role), ['user', 'assistant', 'user']);
+});
+
+test('Node server sends updated sampling and Ollama repetition options', async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody;
+  globalThis.fetch = async (_url, init) => {
+    requestBody = JSON.parse(init.body);
+    return new Response(JSON.stringify({ message: { content: 'Yanıt.' } }), { status: 200 });
+  };
+  try {
+    await callModel([{ role: 'user', content: 'Soru?' }]);
+    assert.deepEqual(requestBody.options, {
+      temperature: 0.55,
+      frequency_penalty: 0.85,
+      presence_penalty: 0.65,
+      repeat_penalty: 1.3,
       repeat_last_n: 128,
       num_predict: 2048,
     });
@@ -116,7 +159,7 @@ test('any Composio toolkit can be connected through a validated HTTPS link', asy
     assert.equal(body.toolkit, 'slack');
     assert.equal(body.callback_url, 'https://solaris.example/?composio=connected');
     assert.equal(body.alias, 'solaris-github-user-slack');
-    assert.equal(calls[1].init.headers['x-api-key'], 'server-only-test-key');
+    assert.equal(new Headers(calls[1].init.headers).get('x-api-key'), 'server-only-test-key');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -188,7 +231,7 @@ test('Composio creates and reuses a D1 session for the authenticated user', asyn
     assert.equal(calls.length, 2);
     assert.match(calls[0].url, /\/api\/v3\.1\/tool_router\/session$/);
     assert.match(calls[1].url, /\/session\/cs_test\/tools$/);
-    assert.equal(calls[0].init.headers['x-api-key'], 'server-only-test-key');
+    assert.equal(new Headers(calls[0].init.headers).get('x-api-key'), 'server-only-test-key');
     assert.equal(calls[0].init.body, JSON.stringify({ user_id: 'session-owner' }));
     assert.deepEqual((await json(response)).tools, { tools: [{ slug: 'SEARCH_WEB' }] });
   } finally {

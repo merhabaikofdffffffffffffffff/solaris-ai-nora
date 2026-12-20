@@ -1,5 +1,12 @@
 (function () {
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; navigate-to 'none'">`;
+  const escapedStyleEnd = String.raw`<\/style`;
+  const escapedScriptEnd = String.raw`<\/script`;
+  const htmlTags = new Set([
+    'a', 'article', 'body', 'button', 'canvas', 'div', 'footer', 'form', 'h1', 'h2', 'h3', 'h4',
+    'h5', 'h6', 'head', 'header', 'html', 'img', 'input', 'li', 'main', 'nav', 'ol', 'p',
+    'script', 'section', 'style', 'svg', 'table', 'ul',
+  ]);
   const toolLabels = {
     web_search: 'Web araması',
     browser_open: 'Herkese açık sayfayı okuma',
@@ -21,7 +28,7 @@
     const text = String(answer || '');
     const blocks = [];
     const outside = [];
-    const pattern = /```([a-z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)```/gi;
+    const pattern = /```([a-z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)(?:```|$)/gi;
     let cursor = 0;
     for (const match of text.matchAll(pattern)) {
       const start = match.index;
@@ -33,9 +40,32 @@
     return { blocks, outside: outside.join('\n') };
   }
 
+  function containsHtmlTag(code) {
+    if (/<!doctype\s+html\b/i.test(code)) return true;
+    for (const match of String(code || '').matchAll(/<\/?([a-z][a-z0-9-]*)\b/gi)) {
+      if (htmlTags.has(match[1].toLowerCase())) return true;
+    }
+    return false;
+  }
+
   function looksLikeHtml(code) {
-    return /<!doctype\s+html\b|<\/?(?:html|body|head|style|script)\b/i.test(code)
-      || /<\/?(?:main|div|section|article|header|footer|nav|form|button|canvas|svg|table|h[1-6]|p|ul|ol|li|input|img|a)\b/i.test(code);
+    return containsHtmlTag(code);
+  }
+
+  function isHtmlCodeBlock(block) {
+    if (!looksLikeHtml(block.code)) return false;
+    if (['', 'html', 'htm', 'markup', 'xml', 'text', 'txt', 'code', 'plaintext'].includes(block.language)) return true;
+    return /^(?:<!doctype\s+html\b|<[a-z][a-z0-9-]*\b)/i.test(block.code.trim());
+  }
+
+  function escapeHtml(text) {
+    return String(text || '').replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[character]);
   }
 
   function extractPlainHtml(text) {
@@ -50,30 +80,45 @@
     if (doctype) return throughHtmlEnd(doctype.index);
     const htmlStart = /<html\b/i.exec(source);
     if (htmlStart) return throughHtmlEnd(htmlStart.index);
-    const firstTag = /<(?:body|head|main|section|article|div|style|script|header|footer|nav|form|button|canvas|svg|table|h[1-6]|p|ul|ol|li|input|img|a)\b/i.exec(source);
-    if (!firstTag) return '';
-    const fragment = source.slice(firstTag.index).trim();
-    return looksLikeHtml(fragment) ? fragment : '';
+    for (const match of source.matchAll(/<\/?([a-z][a-z0-9-]*)\b/gi)) {
+      if (!htmlTags.has(match[1].toLowerCase())) continue;
+      const fragment = source.slice(match.index).trim();
+      return looksLikeHtml(fragment) ? fragment : '';
+    }
+    return '';
   }
 
-  function extractPreview(answer) {
-    const { blocks, outside } = parseCodeBlocks(answer);
-    const htmlBlock = blocks.find((block) => ['html', 'htm', 'markup', 'xml'].includes(block.language) && looksLikeHtml(block.code))
-      || blocks.find((block) => looksLikeHtml(block.code))
-      || (() => {
-        const code = extractPlainHtml(outside);
-        return code ? { language: 'html', code } : null;
-      })();
-    if (!htmlBlock) return null;
+  function findHtmlBlock(blocks, outside) {
+    const labeledBlock = blocks.find((block) => ['html', 'htm', 'markup', 'xml'].includes(block.language) && looksLikeHtml(block.code));
+    if (labeledBlock) return labeledBlock;
+    const recognizedBlock = blocks.find(isHtmlCodeBlock);
+    if (recognizedBlock) return recognizedBlock;
+    const code = extractPlainHtml(outside);
+    return code ? { language: 'html', code } : null;
+  }
 
-    const css = blocks.filter((block) => block.language === 'css').map((block) => block.code).filter(Boolean).join('\n\n');
-    const js = blocks.filter((block) => ['js', 'javascript'].includes(block.language)).map((block) => block.code).filter(Boolean).join('\n\n');
-    const style = css ? `\n<style>\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>\n` : '';
-    const script = js ? `\n<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>\n` : '';
-    const html = htmlBlock.code;
-    let documentText;
+  function getSupplementalCode(blocks) {
+    return {
+      css: blocks.filter((block) => block.language === 'css').map((block) => block.code).filter(Boolean).join('\n\n'),
+      js: blocks.filter((block) => ['js', 'javascript'].includes(block.language)).map((block) => block.code).filter(Boolean).join('\n\n'),
+    };
+  }
+
+  function createCodeOnlyPreview(blocks) {
+    const source = blocks.map((block) => [block.language, block.code].filter(Boolean).join('\n')).join('\n\n');
+    const style = [
+      '<style>body{margin:0;padding:16px;background:#0f172a;color:#e2e8f0}',
+      'pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace}</style>',
+    ].join('');
+    const documentText = `<!doctype html><html><head><meta charset="utf-8">${csp}${style}</head><body><pre>${escapeHtml(source)}</pre></body></html>`;
+    return { html: '', css: '', js: '', source, document: documentText };
+  }
+
+  function buildPreviewDocument(html, css, js) {
+    const style = css ? ['<style>', css.replace(/<\/style/gi, escapedStyleEnd), '</style>'].join('\n') : '';
+    const script = js ? ['<script>', js.replace(/<\/script/gi, escapedScriptEnd), '</script>'].join('\n') : '';
     if (/<html\b/i.test(html)) {
-      documentText = html;
+      let documentText = html;
       const headContent = `${csp}${style}`;
       if (/<head\b[^>]*>/i.test(documentText)) {
         documentText = documentText.replace(/<head\b[^>]*>/i, (tag) => `${tag}${headContent}`);
@@ -84,15 +129,30 @@
         if (/<\/body\s*>/i.test(documentText)) documentText = documentText.replace(/<\/body\s*>/i, `${script}</body>`);
         else documentText += script;
       }
-    } else {
-      documentText = `<!doctype html><html><head><meta charset="utf-8">${csp}${style}</head><body>${html}${script}</body></html>`;
+      return documentText;
     }
+    return `<!doctype html><html><head><meta charset="utf-8">${csp}${style}</head><body>${html}${script}</body></html>`;
+  }
+
+  function extractPreview(answer) {
+    const { blocks, outside } = parseCodeBlocks(answer);
+    let htmlBlock = findHtmlBlock(blocks, outside);
+    const { css, js } = getSupplementalCode(blocks);
+    if (!htmlBlock && (css || js)) htmlBlock = { language: 'html', code: '<main id="live-preview-root"></main>' };
+    if (!htmlBlock && blocks.length) {
+      return createCodeOnlyPreview(blocks);
+    }
+    if (!htmlBlock) return null;
+    const html = htmlBlock.code;
+    const source = [html, css && ['<style>', css, '</style>'].join('\n'), js && ['<script>', js, '</script>'].join('\n')]
+      .filter(Boolean)
+      .join('\n\n');
     return {
       html,
       css,
       js,
-      source: `${html}${css ? `\n\n<style>\n${css}\n</style>` : ''}${js ? `\n\n<script>\n${js}\n</script>` : ''}`,
-      document: documentText,
+      source,
+      document: buildPreviewDocument(html, css, js),
     };
   }
 
@@ -112,6 +172,39 @@
     }
     previewTab?.click();
     previewTab?.focus({ preventScroll: true });
+  }
+
+  function renderPreview(preview) {
+    if (!preview) return false;
+    openPreviewPanel();
+    iframeDocument = buildSandboxDocument(preview);
+    currentCode = preview.source;
+    const iframe = document.querySelector('#live-preview-frame');
+    const empty = document.querySelector('#live-preview-empty');
+    const code = document.querySelector('#live-code-text');
+    if (iframe && empty && code) {
+      iframe.srcdoc = iframeDocument;
+      iframe.hidden = false;
+      empty.hidden = true;
+      code.textContent = currentCode;
+    }
+    setStatus('Canlı önizleme hazırlandı.');
+    return true;
+  }
+
+  function showRecentCode(messages) {
+    if (!Array.isArray(messages)) return false;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message?.role !== 'assistant') continue;
+      const preview = extractPreview(message.text || message.content || '');
+      if (preview) return renderPreview(preview);
+    }
+    return false;
+  }
+
+  function isPreviewCommand(text) {
+    return /(?:önizlemeye\s+koy|önizleme(?:ye)?|göster|çalıştır|calistir|live\s*view)/i.test(String(text || ''));
   }
 
   function initialize() {
@@ -168,8 +261,7 @@
         <ul id="live-events" class="live-events"></ul>
       </section>`;
 
-    const parent = chat.parentNode;
-    parent.insertBefore(workspace, chat);
+    chat.before(workspace);
     workspace.append(chatColumn, panel);
     chatColumn.append(chatToolbar, chat);
 
@@ -212,19 +304,8 @@
     panel.querySelector('#live-copy-code').addEventListener('click', async () => {
       if (!currentCode) return;
       try {
-        try {
-          await navigator.clipboard.writeText(currentCode);
-        } catch {
-          const textarea = document.createElement('textarea');
-          textarea.value = currentCode;
-          textarea.style.position = 'fixed';
-          textarea.style.opacity = '0';
-          document.body.append(textarea);
-          textarea.select();
-          const copied = document.execCommand('copy');
-          textarea.remove();
-          if (!copied) throw new Error('Kod panoya kopyalanamadı.');
-        }
+        if (!navigator.clipboard?.writeText) throw new Error('Panoya kopyalama bu tarayıcıda desteklenmiyor.');
+        await navigator.clipboard.writeText(currentCode);
         if (typeof window.toast === 'function') window.toast('Kod kopyalandı.');
         setStatus('Kod panoya kopyalandı.');
       } catch (error) {
@@ -247,6 +328,51 @@
     if (state && error) state.textContent = 'Hata';
   }
 
+  function renderPlan(plan) {
+    plan.textContent = '';
+    plan.hidden = !activeActivity.steps.length;
+    for (const [index, step] of activeActivity.steps.entries()) {
+      const item = document.createElement('li');
+      const note = step.note ? ` — ${step.note}` : '';
+      item.textContent = `[${step.status}] ${step.title}${note}`;
+      item.value = index + 1;
+      plan.append(item);
+    }
+  }
+
+  function toolEventLabel(event) {
+    if (event.name === 'agent_delegate' && event.role) return `${toolLabels[event.name]} · ${event.role}`;
+    return toolLabels[event.name] || 'Araç';
+  }
+
+  function toolEventStatus(status) {
+    if (status === 'running') return 'Çalışıyor';
+    if (status === 'completed') return 'Tamamlandı';
+    return 'Hata';
+  }
+
+  function toolProgressStatus(status) {
+    if (status === 'running') return 'Çalıştırılıyor';
+    if (status === 'completed') return 'Tamamlandı';
+    return 'Başarısız';
+  }
+
+  function activityStateLabel(activity) {
+    if (activity.running) return 'Canlı';
+    if (activity.failed) return 'Hata';
+    return 'Tamamlandı';
+  }
+
+  function renderEvents(events) {
+    events.textContent = '';
+    for (const event of activeActivity.events.slice(-12)) {
+      const item = document.createElement('li');
+      item.dataset.status = event.status;
+      item.textContent = `${toolEventStatus(event.status)} · ${toolEventLabel(event)}`;
+      events.append(item);
+    }
+  }
+
   function renderActivity() {
     const goal = document.querySelector('#live-goal');
     const plan = document.querySelector('#live-plan');
@@ -255,41 +381,21 @@
     if (!goal || !plan || !events || !state || !activeActivity) return;
     goal.textContent = activeActivity.goal;
     goal.hidden = !activeActivity.goal;
-    plan.textContent = '';
-    plan.hidden = !activeActivity.steps.length;
-    for (const [index, step] of activeActivity.steps.entries()) {
-      const item = document.createElement('li');
-      item.textContent = `[${step.status}] ${step.title}${step.note ? ` — ${step.note}` : ''}`;
-      item.value = index + 1;
-      plan.append(item);
-    }
-    events.textContent = '';
-    for (const event of activeActivity.events.slice(-12)) {
-      const item = document.createElement('li');
-      item.dataset.status = event.status;
-      const label = event.name === 'agent_delegate' && event.role ? `${toolLabels[event.name]} · ${event.role}` : toolLabels[event.name] || 'Araç';
-      item.textContent = `${event.status === 'running' ? 'Çalışıyor' : event.status === 'completed' ? 'Tamamlandı' : 'Hata'} · ${label}`;
-      events.append(item);
-    }
-    state.textContent = activeActivity.running ? 'Canlı' : activeActivity.failed ? 'Hata' : 'Tamamlandı';
+    renderPlan(plan);
+    renderEvents(events);
+    state.textContent = activityStateLabel(activeActivity);
   }
 
-  function progress(event) {
-    if (!activeActivity || !event || typeof event !== 'object') return;
-    if (event.type === 'status') {
-      setStatus(event.message || event.status || 'NORA çalışıyor...');
-      return;
-    }
-    if (event.type === 'plan') {
-      activeActivity.goal = String(event.goal || '');
-      activeActivity.steps = Array.isArray(event.steps)
-        ? event.steps.map((step) => ({ title: String(step.title || ''), status: String(step.status || 'pending'), note: String(step.note || '') }))
-        : [];
-      setStatus('NORA görev planını güncelliyor...');
-      renderActivity();
-      return;
-    }
-    if (event.type !== 'tool') return;
+  function updatePlan(event) {
+    activeActivity.goal = String(event.goal || '');
+    activeActivity.steps = Array.isArray(event.steps)
+      ? event.steps.map((step) => ({ title: String(step.title || ''), status: String(step.status || 'pending'), note: String(step.note || '') }))
+      : [];
+    setStatus('NORA görev planını güncelliyor...');
+    renderActivity();
+  }
+
+  function updateToolEvent(event) {
     const item = {
       id: String(event.id || `${event.name}-${activeActivity.events.length}`),
       name: String(event.name || ''),
@@ -300,8 +406,26 @@
     if (existing) Object.assign(existing, item);
     else if (activeActivity.events.length < 24) activeActivity.events.push(item);
     const label = item.name === 'agent_delegate' && item.role ? `Uzman ajan · ${item.role}` : toolLabels[item.name] || 'Araç';
-    setStatus(`${item.status === 'running' ? 'Çalıştırılıyor' : item.status === 'completed' ? 'Tamamlandı' : 'Başarısız'}: ${label}`);
+    setStatus(`${toolProgressStatus(item.status)}: ${label}`);
     renderActivity();
+  }
+
+  function progress(event) {
+    if (!activeActivity || !event || typeof event !== 'object') return;
+    if (event.type === 'status') {
+      setStatus(event.message || event.status || 'NORA çalışıyor...');
+      return;
+    }
+    if (event.type === 'draft') {
+      const preview = extractPreview(event.text || '');
+      if (preview) renderPreview(preview);
+      return;
+    }
+    if (event.type === 'plan') {
+      updatePlan(event);
+      return;
+    }
+    if (event.type === 'tool') updateToolEvent(event);
   }
 
   function start(goal) {
@@ -315,23 +439,7 @@
   function finish(answer) {
     if (activeActivity) activeActivity.running = false;
     const preview = extractPreview(answer);
-    if (preview) {
-      openPreviewPanel();
-      iframeDocument = buildSandboxDocument(preview);
-      currentCode = preview.source;
-      const iframe = document.querySelector('#live-preview-frame');
-      const empty = document.querySelector('#live-preview-empty');
-      const code = document.querySelector('#live-code-text');
-      if (iframe && empty && code) {
-        iframe.srcdoc = iframeDocument;
-        iframe.hidden = false;
-        empty.hidden = true;
-        code.textContent = currentCode;
-      }
-      setStatus('Canlı önizleme hazırlandı.');
-    } else {
-      setStatus('Görev tamamlandı.');
-    }
+    if (!renderPreview(preview)) setStatus('Görev tamamlandı.');
     renderActivity();
   }
 
@@ -344,7 +452,18 @@
     renderActivity();
   }
 
-  window.SolarisLiveView = { extractPreview, buildSandboxDocument, start, finish, fail, setStatus, isRunning: () => Boolean(activeActivity?.running) };
+  window.SolarisLiveView = {
+    extractPreview,
+    buildSandboxDocument,
+    isPreviewCommand,
+    showRecentCode,
+    start,
+    finish,
+    fail,
+    progress,
+    setStatus,
+    isRunning: () => Boolean(activeActivity?.running),
+  };
   window.SolarisAgentActivityProgress = progress;
   document.addEventListener('DOMContentLoaded', initialize, { once: true });
   if (document.readyState !== 'loading') initialize();

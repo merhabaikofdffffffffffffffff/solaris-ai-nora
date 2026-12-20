@@ -53,10 +53,21 @@ test('continues code output up to eight times and preserves exact chunk whitespa
   assert.equal(requests.length, 4);
   for (const request of requests) assert.equal(request.max_tokens, 8192);
   for (const request of requests) {
-    assert.equal(request.temperature, 0.45);
-    assert.equal(request.frequency_penalty, 0.75);
-    assert.equal(request.presence_penalty, 0.5);
+    assert.equal(request.temperature, 0.55);
+    assert.equal(request.frequency_penalty, 0.85);
+    assert.equal(request.presence_penalty, 0.65);
   }
+});
+
+test('evaluates local arithmetic without dynamic code execution', async () => {
+  const ai = loadNora([], []);
+  const result = await ai.askAI([{ role: 'user', content: '2 + 3 * 4 hesapla' }]);
+  const exponent = await ai.askAI([{ role: 'user', content: '2^3^2 kaç eder' }]);
+  const injection = await ai.askAI([{ role: 'user', content: 'hesapla 2 + globalThis.process.exit()' }]);
+
+  assert.match(result.text, /14/);
+  assert.match(exponent.text, /512/);
+  assert.doesNotMatch(injection.text, /Hesapladım:/);
 });
 
 test('uses Ax private reasoning and structured final answer without changing provider history', async () => {
@@ -93,19 +104,49 @@ test('uses Ax private reasoning and structured final answer without changing pro
   assert.equal(axCalls[0].input.draftAnswer, 'Taslak yanıt.');
   assert.equal(axCalls[0].input.previousAssistant, 'Önceki yanıt.');
   assert.equal(axCalls[0].input.repetitionDetected, false);
-  assert.equal(axCalls[0].client.config.config.temperature, 0.45);
-  assert.equal(axCalls[0].client.config.config.frequencyPenalty, 0.75);
-  assert.equal(axCalls[0].client.config.config.presencePenalty, 0.5);
+  assert.equal(axCalls[0].client.config.config.temperature, 0.55);
+  assert.equal(axCalls[0].client.config.config.frequencyPenalty, 0.85);
+  assert.equal(axCalls[0].client.config.config.presencePenalty, 0.65);
   for (const request of requests) {
-    assert.equal(request.temperature, 0.45);
-    assert.equal(request.frequency_penalty, 0.75);
-    assert.equal(request.presence_penalty, 0.5);
+    assert.equal(request.temperature, 0.55);
+    assert.equal(request.frequency_penalty, 0.85);
+    assert.equal(request.presence_penalty, 0.65);
   }
-  assert.deepEqual(progress.map((event) => event.message), [
+  assert.deepEqual(progress.filter((event) => event.type === 'status').map((event) => event.message), [
     'NORA yanıtı oluşturuyor...',
     'Ax yanıtı gözden geçiriyor...',
     'Ax yanıt kontrolünü tamamladı.',
   ]);
+});
+
+test('removes consecutive duplicate assistant answers from NORA provider history', async () => {
+  const requests = [];
+  const repeated = 'Önceki yanıt aynıydı.';
+  const ai = loadNora([{ text: 'Yeni yanıt.', reason: 'stop' }], requests);
+
+  await ai.askAI([
+    { role: 'user', content: 'İlk soru.' },
+    { role: 'assistant', content: repeated },
+    { role: 'assistant', content: ' Önceki   yanıt aynıydı! ' },
+    { role: 'assistant', content: repeated },
+    { role: 'user', content: 'Yeni soru.' },
+  ]);
+
+  const assistantDuplicates = requests[0].messages.filter((message) => message.role === 'assistant' && /Önceki yanıt aynıydı/i.test(message.content));
+  assert.equal(assistantDuplicates.length, 1);
+});
+
+test('publishes the first provider draft immediately for Live View detection', async () => {
+  const progress = [];
+  const draft = '```html\n<div class="preview">';
+  const ai = loadNora([{ text: draft, reason: 'stop' }], []);
+
+  await ai.askAI([{ role: 'user', content: 'Build a web interface.' }], {
+    codeOutput: true,
+    onAgentProgress: (event) => progress.push(event),
+  });
+
+  assert.ok(progress.some((event) => event.type === 'draft' && event.text === draft));
 });
 
 test('asks Ax to rewrite drafts that repeat an earlier answer or a sentence internally', async () => {
@@ -141,6 +182,71 @@ test('asks Ax to rewrite drafts that repeat an earlier answer or a sentence inte
     assert.equal(axInput.draftAnswer, example.draft);
     assert.equal(result.text, 'Kısa ve konuya odaklanan yeni yanıt.');
   }
+});
+
+test('retries an Ax result that still repeats and refuses it if the retry repeats again', async () => {
+  const previous = 'Bu, önceki cevabın birebir tekrarıdır.';
+  const run = async (answers) => {
+    let calls = 0;
+    const axModule = {
+      ai: (config) => ({ config }),
+      ax: () => ({
+        forward: async (_client, input) => {
+          calls += 1;
+          if (calls === 1) assert.equal(input.repetitionDetected, true);
+          return { finalAnswer: answers.shift() };
+        },
+      }),
+    };
+    const ai = loadNora([{ text: previous, reason: 'stop' }], [], [], undefined, [], [], axModule);
+    return { result: await ai.askAI([
+      { role: 'assistant', content: previous },
+      { role: 'user', content: 'Kısaca yanıtla.' },
+    ]), calls };
+  };
+
+  const recovered = await run([previous, 'Yeni ve doğrudan yanıt.']);
+  assert.equal(recovered.result.text, 'Yeni ve doğrudan yanıt.');
+  assert.equal(recovered.calls, 2);
+
+  let calls = 0;
+  const axModule = {
+    ai: (config) => ({ config }),
+    ax: () => ({
+      forward: async () => {
+        calls += 1;
+        return { finalAnswer: previous };
+      },
+    }),
+  };
+  const ai = loadNora([{ text: previous, reason: 'stop' }], [], [], undefined, [], [], axModule);
+  await assert.rejects(ai.askAI([
+    { role: 'assistant', content: previous },
+    { role: 'user', content: 'Kısaca yanıtla.' },
+  ]), /Tekrarsız yeni yanıt üretilemedi/);
+  assert.equal(calls, 2);
+});
+
+test('does not fall back to a known repetitive draft when the Ax rewrite request fails', async () => {
+  const repeated = 'Bu, önceki cevabın birebir tekrarıdır.';
+  let calls = 0;
+  const axModule = {
+    ai: (config) => ({ config }),
+    ax: () => ({
+      forward: async () => {
+        calls += 1;
+        if (calls === 2) throw new Error('Ax rewrite request failed');
+        return { finalAnswer: repeated };
+      },
+    }),
+  };
+  const ai = loadNora([{ text: repeated, reason: 'stop' }], [], [], undefined, [], [], axModule);
+
+  await assert.rejects(ai.askAI([
+    { role: 'assistant', content: repeated },
+    { role: 'user', content: 'Kısaca yanıtla.' },
+  ]), (error) => error.repetitionRejected === true && /Ax rewrite request failed/.test(error.message));
+  assert.equal(calls, 2);
 });
 
 test('reports unresolved truncation after eight continuation attempts', async () => {

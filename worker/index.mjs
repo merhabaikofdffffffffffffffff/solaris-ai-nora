@@ -12,12 +12,30 @@ let gameDailyCount = 0;
 
 function send(status, value, headers = {}) { return new Response(JSON.stringify(value), { status, headers: { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', ...headers } }); }
 const SESSION_DAYS = 14;
-function b64(bytes) { let s=''; for(const b of bytes)s+=String.fromCharCode(b); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
-function unb64(value) { const s=value.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-value.length%4)%4); const raw=atob(s); return Uint8Array.from(raw,c=>c.charCodeAt(0)); }
+function b64(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCodePoint(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+function unb64(value) {
+  const base64 = value.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - value.length % 4) % 4);
+  const binary = atob(base64);
+  return Uint8Array.from(binary, (character) => character.codePointAt(0));
+}
 async function digest(value) { return b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))); }
 async function passwordHash(password,saltBytes) { const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']); const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:saltBytes,iterations:100000,hash:'SHA-256'},key,256); return b64(new Uint8Array(bits)); }
 function cookieToken(request) { return request.headers.get('Cookie')?.match(/(?:^|;\s*)solaris_session=([^;]+)/)?.[1]||''; }
-async function currentUser(request,env) { const token=cookieToken(request);if(!token||!env.DB)return null;const hash=await digest(token);const row=await env.DB.prepare('SELECT users.id, users.email FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=?1 AND sessions.expires_at>?2').bind(hash,Date.now()).first();return row||null; }
+async function currentUser(request, env) {
+  const token = cookieToken(request);
+  if (!token || !env.DB) return null;
+  const hash = await digest(token);
+  const row = await env.DB.prepare('SELECT users.id, users.email FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=?1 AND sessions.expires_at>?2')
+    .bind(hash, Date.now())
+    .first();
+  return row || null;
+}
 function sessionCookie(token) { return `solaris_session=${token}; Path=/; Max-Age=${SESSION_DAYS*86400}; HttpOnly; Secure; SameSite=Lax`; }
 function clearSessionCookie() { return 'solaris_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'; }
 async function authBody(request) { try { const body=await request.json(); return body&&typeof body==='object'?body:null; } catch { return null; } }
@@ -25,6 +43,12 @@ const GOOGLE_AUTHORIZE_URL='https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL='https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL='https://openidconnect.googleapis.com/v1/userinfo';
 function googleConfigured(env) { return Boolean(String(env.GOOGLE_CLIENT_ID||'').trim()&&String(env.GOOGLE_CLIENT_SECRET||'').trim()); }
+function isValidEmail(email) {
+  const parts = email.split('@');
+  if (parts.length !== 2 || !parts[0] || !parts[1] || /\s/.test(email)) return false;
+  const domainLabels = parts[1].split('.');
+  return domainLabels.length > 1 && domainLabels.every((label) => label.length > 0);
+}
 function oauthRedirect(request,env) { return String(env.GOOGLE_REDIRECT_URI||new URL('/api/auth/google/callback',request.url).href).trim(); }
 async function googleStart(request,env) {
   if(request.method!=='GET')return send(405,{error:'Bu uç nokta yalnızca GET kabul eder.'},{Allow:'GET'});
@@ -55,39 +79,156 @@ async function googleCallback(request,env) {
   const token=b64(crypto.getRandomValues(new Uint8Array(32)));await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)').bind(await digest(token),user.id,Date.now()+SESSION_DAYS*86400000).run();
   const headers=new Headers({Location:'/'});headers.append('Set-Cookie',sessionCookie(token));headers.append('Set-Cookie','solaris_oauth_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');return new Response(null,{status:302,headers});
 }
-async function handleAuth(request,env,action) {
-  if(request.method!=='POST'&&!(action==='me'&&request.method==='GET'))return send(405,{error:'Geçersiz yöntem.'},{Allow:action==='me'?'GET':'POST'});
-  if(!env.DB)return send(503,{error:'Hesap sistemi henüz yapılandırılmadı.'});
-  if(action==='me'){const user=await currentUser(request,env);return send(200,{authenticated:Boolean(user),user:user?{id:user.id,email:user.email}:null});}
-  if(action==='logout')return send(200,{ok:true},{'Set-Cookie':clearSessionCookie()});
-  const body=await authBody(request),email=String(body?.email||'').trim().toLowerCase(),password=String(body?.password||'');
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8)return send(400,{error:'Geçerli bir e-posta ve en az 8 karakterli parola girin.'});
-  if(action==='register'){
-    const existing=await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first();if(existing)return send(409,{error:'Bu e-posta zaten kayıtlı.'});
-    const salt=new Uint8Array(16);crypto.getRandomValues(salt);const hash=await passwordHash(password,salt),id=crypto.randomUUID();
-    await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)').bind(id,email,hash,b64(salt),Date.now()).run();
-    const token=b64(crypto.getRandomValues(new Uint8Array(32)));await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)').bind(await digest(token),id,Date.now()+SESSION_DAYS*86400000).run();
-    return send(201,{ok:true,user:{id,email}},{'Set-Cookie':sessionCookie(token)});
+async function handleAuth(request, env, action) {
+  const allowedMethods = action === 'me' ? ['GET', 'POST'] : ['POST'];
+  if (!allowedMethods.includes(request.method)) {
+    return send(405, { error: 'Geçersiz yöntem.' }, { Allow: allowedMethods.join(', ') });
   }
-  const user=await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1').bind(email).first();
-  if(!user||!(await passwordHash(password,unb64(user.password_salt))===user.password_hash))return send(401,{error:'E-posta veya parola hatalı.'});
-  const token=b64(crypto.getRandomValues(new Uint8Array(32)));await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)').bind(await digest(token),user.id,Date.now()+SESSION_DAYS*86400000).run();
-  return send(200,{ok:true,user:{id:user.id,email:user.email}},{'Set-Cookie':sessionCookie(token)});
+  if (!env.DB) {
+    return send(503, { error: 'Hesap sistemi henüz yapılandırılmadı.' });
+  }
+  if (action === 'me') {
+    return currentUserResponse(request, env);
+  }
+  if (action === 'logout') {
+    return send(200, { ok: true }, { 'Set-Cookie': clearSessionCookie() });
+  }
+  const body = await authBody(request);
+  const email = String(body?.email || '').trim().toLowerCase();
+  const password = String(body?.password || '');
+  if (!isValidEmail(email) || password.length < 8) {
+    return send(400, { error: 'Geçerli bir e-posta ve en az 8 karakterli parola girin.' });
+  }
+  if (action === 'register') {
+    return registerUser(env, email, password);
+  }
+  return loginUser(env, email, password);
+}
+async function currentUserResponse(request, env) {
+  const user = await currentUser(request, env);
+  return send(200, {
+    authenticated: Boolean(user),
+    user: user ? { id: user.id, email: user.email } : null,
+  });
+}
+async function registerUser(env, email, password) {
+  const existing = await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first();
+  if (existing) {
+    return send(409, { error: 'Bu e-posta zaten kayıtlı.' });
+  }
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const hash = await passwordHash(password, salt);
+  const id = crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)')
+    .bind(id, email, hash, b64(salt), Date.now())
+    .run();
+  const token = b64(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)')
+    .bind(await digest(token), id, Date.now() + SESSION_DAYS * 86400000)
+    .run();
+  return send(201, { ok: true, user: { id, email } }, { 'Set-Cookie': sessionCookie(token) });
+}
+async function loginUser(env, email, password) {
+  const user = await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1')
+    .bind(email)
+    .first();
+  if (!user) {
+    return send(401, { error: 'E-posta veya parola hatalı.' });
+  }
+  const hash = await passwordHash(password, unb64(user.password_salt));
+  if (hash !== user.password_hash) {
+    return send(401, { error: 'E-posta veya parola hatalı.' });
+  }
+  const token = b64(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)')
+    .bind(await digest(token), user.id, Date.now() + SESSION_DAYS * 86400000)
+    .run();
+  return send(200, { ok: true, user: { id: user.id, email: user.email } }, { 'Set-Cookie': sessionCookie(token) });
 }
 async function requireUser(request,env) { const user=await currentUser(request,env);return user||send(401,{error:'AI özelliklerini kullanmak için Solaris hesabınızla giriş yapın.'}); }
 function clientIp(request) { return request.headers.get('CF-Connecting-IP') || request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown'; }
-function rateLimit(ip) { const now=Date.now(),hits=(ipHits.get(ip)||[]).filter(t=>now-t<IP_WINDOW_MS);if(hits.length>=IP_MAX_REQUESTS)return false;hits.push(now);ipHits.set(ip,hits);return true; }
+function rateLimit(ip) {
+  const now = Date.now();
+  const hits = (ipHits.get(ip) || []).filter((timestamp) => now - timestamp < IP_WINDOW_MS);
+  if (hits.length >= IP_MAX_REQUESTS) return false;
+  hits.push(now);
+  ipHits.set(ip, hits);
+  return true;
+}
 function resetDaily() { const today=new Date().toISOString().slice(0,10);if(today!==dayKey){dayKey=today;dailyCount=0;gameDailyCount=0;} }
-function accessError(request) { const origin=request.headers.get('origin');if(origin){try{if(new URL(origin).host!==new URL(request.url).host)return send(403,{error:'Yalnızca aynı siteden gelen istekler kabul edilir.'});}catch{return send(403,{error:'Origin başlığı geçersiz.'});}}if(!rateLimit(clientIp(request)))return send(429,{error:'Çok fazla AI isteği gönderildi. 10 dakika sonra yeniden dene.'},{'Retry-After':'600'});return null; }
-async function readJson(request) { const declared=Number(request.headers.get('content-length')||0);if(declared>MAX_BODY_BYTES)throw Object.assign(new Error('İstek çok büyük.'),{status:413});const text=await request.text();if(new TextEncoder().encode(text).byteLength>MAX_BODY_BYTES)throw Object.assign(new Error('İstek çok büyük.'),{status:413});try{return JSON.parse(text);}catch{throw Object.assign(new Error('İstek JSON biçiminde değil.'),{status:400});} }
-function localUrl(env) { const raw=String(env.SOLARIS_AI_URL||'').trim().replace(/\/$/,''); if (!raw) return ''; try { const url=new URL(raw); if (url.protocol !== 'https:') throw Object.assign(new Error('Cloudflare Worker için SOLARIS_AI_URL HTTPS olmalıdır.'), { status: 503 }); return url.href.replace(/\/$/,''); } catch (error) { if (error?.status) throw error; throw Object.assign(new Error('SOLARIS_AI_URL geçerli bir HTTPS adresi değil.'), { status: 503 }); } }
+function accessError(request) {
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      if (new URL(origin).host !== new URL(request.url).host) {
+        return send(403, { error: 'Yalnızca aynı siteden gelen istekler kabul edilir.' });
+      }
+    } catch {
+      return send(403, { error: 'Origin başlığı geçersiz.' });
+    }
+  }
+  if (!rateLimit(clientIp(request))) {
+    return send(429, { error: 'Çok fazla AI isteği gönderildi. 10 dakika sonra yeniden dene.' }, { 'Retry-After': '600' });
+  }
+  return null;
+}
+async function readJson(request) {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > MAX_BODY_BYTES) throw Object.assign(new Error('İstek çok büyük.'), { status: 413 });
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw Object.assign(new Error('İstek çok büyük.'), { status: 413 });
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw Object.assign(new Error('İstek JSON biçiminde değil.'), { status: 400 });
+  }
+}
+function localUrl(env) {
+  const raw = String(env.SOLARIS_AI_URL || '').trim().replace(/\/$/, '');
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:') {
+      throw Object.assign(new Error('Cloudflare Worker için SOLARIS_AI_URL HTTPS olmalıdır.'), { status: 503 });
+    }
+    return url.href.replace(/\/$/, '');
+  } catch (error) {
+    if (error?.status) throw error;
+    throw Object.assign(new Error('SOLARIS_AI_URL geçerli bir HTTPS adresi değil.'), { status: 503 });
+  }
+}
 function workersAiModel(env) { const requested=String(env.SOLARIS_AI_MODEL||DEFAULT_MODEL).trim(); return requested.startsWith('@cf/') ? requested : FREE_WORKERS_AI_MODEL; }
-function messagesFromPayload(payload) { return (Array.isArray(payload?.contents)?payload.contents:[]).map(item=>({role:item.role==='model'||item.role==='assistant'?'assistant':'user',content:(Array.isArray(item.parts)?item.parts:[]).map(p=>typeof p?.text==='string'?p.text:'').join('')})).filter(m=>m.content); }
+function cleanRepeatedAssistantMessages(messages) {
+  const cleaned = [];
+  for (const message of messages) {
+    const key = message.role === 'assistant'
+      ? message.content.normalize('NFKC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+      : '';
+    const previous = cleaned.at(-1);
+    const previousKey = previous?.role === 'assistant'
+      ? previous.content.normalize('NFKC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+      : '';
+    if (key && key === previousKey) continue;
+    cleaned.push(message);
+  }
+  return cleaned;
+}
+function messagesFromPayload(payload) {
+  const contents = Array.isArray(payload?.contents) ? payload.contents : [];
+  const messages = contents.map((item) => ({
+    role: item.role === 'model' || item.role === 'assistant' ? 'assistant' : 'user',
+    content: (Array.isArray(item.parts) ? item.parts : [])
+      .map((part) => typeof part?.text === 'string' ? part.text : '')
+      .join(''),
+  })).filter((message) => message.content);
+  return cleanRepeatedAssistantMessages(messages);
+}
 async function callLocal(messages,env,{json=false,maxOutputTokens=2048}={}) {
   const base=localUrl(env);
   if(!base&&env.AI){
     try{
-      const result=await env.AI.run(workersAiModel(env),{messages,max_tokens:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048)),temperature:0.45,frequency_penalty:0.75,presence_penalty:0.5});
+      const result=await env.AI.run(workersAiModel(env),{messages,max_tokens:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048)),temperature:0.55,frequency_penalty:0.85,presence_penalty:0.65});
       const text=result?.response||result?.text||'';
       if(!String(text).trim())throw new Error('Cloudflare Workers AI boş yanıt verdi.');
       return String(text).trim();
@@ -99,7 +240,7 @@ async function callLocal(messages,env,{json=false,maxOutputTokens=2048}={}) {
   if(!String(env.SOLARIS_AI_TOKEN||'').trim())throw Object.assign(new Error('SOLARIS_AI_TOKEN yapılandırılmamış.'),{status:503});
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
   try{
-    const body={model:env.SOLARIS_AI_MODEL||DEFAULT_MODEL,messages,stream:false,format:json?'json':undefined,options:{temperature:0.45,frequency_penalty:0.75,presence_penalty:0.5,repeat_penalty:1.25,repeat_last_n:128,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))}};
+    const body={model:env.SOLARIS_AI_MODEL||DEFAULT_MODEL,messages,stream:false,format:json?'json':undefined,options:{temperature:0.55,frequency_penalty:0.85,presence_penalty:0.65,repeat_penalty:1.3,repeat_last_n:128,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))}};
     const r=await fetch(`${base}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${env.SOLARIS_AI_TOKEN}`},body:JSON.stringify(body),signal:controller.signal});
     const data=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(data?.error||`Yerel AI sunucusu (${r.status})`);
@@ -111,10 +252,95 @@ async function callLocal(messages,env,{json=false,maxOutputTokens=2048}={}) {
     throw e;
   }finally{clearTimeout(timer);}
 }
-async function handleGenerate(request,env) { if(request.method!=='POST')return send(405,{error:{message:'Bu uç nokta yalnızca POST kabul eder.'}},{Allow:'POST'});const user=await requireUser(request,env);if(user instanceof Response)return user;const blocked=accessError(request);if(blocked)return blocked;resetDaily();if(dailyCount>=DAILY_MAX_REQUESTS)return send(429,{error:{message:'Günlük AI kullanım sınırına ulaşıldı.'}});let payload;try{payload=await readJson(request);}catch(e){return send(e.status||400,{error:{message:e.message}});}const messages=messagesFromPayload(payload);if(!messages.length)return send(400,{error:{message:'Geçerli sohbet mesajı bulunamadı.'}});dailyCount++;try{const text=await callLocal(messages,env,{json:payload.generationConfig?.responseMimeType==='application/json',maxOutputTokens:payload.generationConfig?.maxOutputTokens});return send(200,{candidates:[{content:{parts:[{text}],role:'model'},finishReason:'STOP'}]});}catch(e){return send(e.status||502,{error:{message:e.message||'Yerel AI yanıt veremedi.'}});} }
+async function handleGenerate(request, env) {
+  if (request.method !== 'POST') {
+    return send(405, { error: { message: 'Bu uç nokta yalnızca POST kabul eder.' } }, { Allow: 'POST' });
+  }
+  const user = await requireUser(request, env);
+  if (user instanceof Response) return user;
+  const blocked = accessError(request);
+  if (blocked) return blocked;
+  resetDaily();
+  if (dailyCount >= DAILY_MAX_REQUESTS) return send(429, { error: { message: 'Günlük AI kullanım sınırına ulaşıldı.' } });
+
+  let payload;
+  try {
+    payload = await readJson(request);
+  } catch (error) {
+    return send(error.status || 400, { error: { message: error.message } });
+  }
+  const messages = messagesFromPayload(payload);
+  if (!messages.length) return send(400, { error: { message: 'Geçerli sohbet mesajı bulunamadı.' } });
+  dailyCount += 1;
+  try {
+    const text = await callLocal(messages, env, {
+      json: payload?.generationConfig?.responseMimeType === 'application/json',
+      maxOutputTokens: payload?.generationConfig?.maxOutputTokens,
+    });
+    return send(200, { candidates: [{ content: { parts: [{ text }], role: 'model' }, finishReason: 'STOP' }] });
+  } catch (error) {
+    return send(error.status || 502, { error: { message: error.message || 'Yerel AI yanıt veremedi.' } });
+  }
+}
 const GAME_SYSTEM='Sen tarayıcıda oynanabilir mini oyunlar tasarlayan bir oyun tasarımcısısın. Yalnızca geçerli JSON nesnesi döndür. Şema: {"genre":"korku|macera|yaris|hayatta-kalma|bulmaca","title":"kısa Türkçe ad","goal":"oyuncunun net amacı","difficulty":1,"mechanic":"maze|runner|lanes","world":"sahne adı","player":"oyuncu","itemLabel":"toplanacak şey","hazardLabel":"tehlike","target":3,"speed":4,"colors":{"background":"#112233","ground":"#223344","wall":"#334455","player":"#ffffff","item":"#ffee00","hazard":"#ff3355","accent":"#00ccff"},"map":["16 karakterli 9 satır"],"events":[{"type":"item|hazard","distance":1,"lane":0}]}. Maze için 16x9 haritada # . S E C H kullan. Runner ve lanes için 8-14 olay üret.';
-async function handleGame(request,env) { if(request.method!=='POST')return send(405,{error:'Bu uç nokta yalnızca POST kabul eder.'},{Allow:'POST'});const user=await requireUser(request,env);if(user instanceof Response)return user;const blocked=accessError(request);if(blocked)return blocked;resetDaily();if(gameDailyCount>=GAME_DAILY_MAX_REQUESTS)return send(429,{error:'Oyun oluşturucunun günlük kullanım sınırına ulaşıldı.'});let p;try{p=await readJson(request);}catch(e){return send(e.status||400,{error:e.message});}const idea=String(p?.idea||'').trim().slice(0,1200);if(!idea)return send(400,{error:'Oyun fikri boş olamaz.'});gameDailyCount++;try{const raw=await callLocal([{role:'system',content:GAME_SYSTEM},{role:'user',content:JSON.stringify({idea,selectedGenre:p.genre||'auto',mode:p.mode||'create',previous:p.previous||null})}],env,{json:true,maxOutputTokens:2600});return send(200,JSON.parse(raw.replace(/^```json\s*/i,'').replace(/\s*```$/,'')));}catch(e){return send(e.status||502,{error:e.message||'Yerel oyun motoru yanıt veremedi.'});} }
-async function handleImageEdit(request,env) { const target=String(env.SOLARIS_IMAGE_URL||'').trim();if(request.method!=='POST')return send(405,{error:'Bu uç nokta yalnızca POST kabul eder.'},{Allow:'POST'});const user=await requireUser(request,env);if(user instanceof Response)return user;const blocked=accessError(request);if(blocked)return blocked;if(!target)return send(503,{error:'Görsel düzenleme için SOLARIS_IMAGE_URL ile kendi görsel model sunucunuzu bağlayın.'});return fetch(target,{method:'POST',headers:{'Content-Type':request.headers.get('content-type')||'application/octet-stream','Authorization':`Bearer ${env.SOLARIS_AI_TOKEN||''}`},body:request.body}); }
+async function handleGame(request, env) {
+  if (request.method !== 'POST') return send(405, { error: 'Bu uç nokta yalnızca POST kabul eder.' }, { Allow: 'POST' });
+  const user = await requireUser(request, env);
+  if (user instanceof Response) return user;
+  const blocked = accessError(request);
+  if (blocked) return blocked;
+  resetDaily();
+  if (gameDailyCount >= GAME_DAILY_MAX_REQUESTS) {
+    return send(429, { error: 'Oyun oluşturucunun günlük kullanım sınırına ulaşıldı.' });
+  }
+  let payload;
+  try {
+    payload = await readJson(request);
+  } catch (error) {
+    return send(error.status || 400, { error: error.message });
+  }
+  const idea = String(payload?.idea || '').trim().slice(0, 1200);
+  if (!idea) return send(400, { error: 'Oyun fikri boş olamaz.' });
+  const allowedGenres = ['auto', 'korku', 'macera', 'yaris', 'hayatta-kalma', 'bulmaca'];
+  const genre = allowedGenres.includes(payload?.genre) ? payload.genre : 'auto';
+  const allowedModes = ['create', 'regenerate', 'improve'];
+  const mode = allowedModes.includes(payload?.mode) ? payload.mode : 'create';
+  const previous = payload?.previous && typeof payload.previous === 'object' ? payload.previous : null;
+  gameDailyCount += 1;
+  try {
+    const raw = await callLocal([
+      { role: 'system', content: GAME_SYSTEM },
+      { role: 'user', content: JSON.stringify({ idea, selectedGenre: genre, mode, previous }) },
+    ], env, { json: true, maxOutputTokens: 2600 });
+    let jsonText = raw.trim();
+    if (jsonText.toLowerCase().startsWith('```json')) {
+      jsonText = jsonText.slice(7).trimStart();
+    }
+    if (jsonText.endsWith('```')) {
+      jsonText = jsonText.slice(0, -3).trimEnd();
+    }
+    return send(200, JSON.parse(jsonText));
+  } catch (error) {
+    return send(error.status || 502, { error: error.message || 'Yerel oyun motoru yanıt veremedi.' });
+  }
+}
+async function handleImageEdit(request, env) {
+  const target = String(env.SOLARIS_IMAGE_URL || '').trim();
+  if (request.method !== 'POST') return send(405, { error: 'Bu uç nokta yalnızca POST kabul eder.' }, { Allow: 'POST' });
+  const user = await requireUser(request, env);
+  if (user instanceof Response) return user;
+  const blocked = accessError(request);
+  if (blocked) return blocked;
+  if (!target) return send(503, { error: 'Görsel düzenleme için SOLARIS_IMAGE_URL ile kendi görsel model sunucunuzu bağlayın.' });
+  return fetch(target, {
+    method: 'POST',
+    headers: {
+      'Content-Type': request.headers.get('content-type') || 'application/octet-stream',
+      Authorization: `Bearer ${env.SOLARIS_AI_TOKEN || ''}`,
+    },
+    body: request.body,
+  });
+}
 function integrationConfigured(value) { return Boolean(String(value||'').trim()); }
 function integrationUrl(raw) {
   let url;try{url=new URL(String(raw||''));}catch{return null;}
@@ -125,7 +351,16 @@ function integrationUrl(raw) {
 }
 async function integrationFetch(url,init={},timeoutMs=30000) {
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
-  try{return await fetch(url,{...init,signal:controller.signal,redirect:'error'});}catch(error){if(error?.name==='AbortError')throw Object.assign(new Error('Entegrasyon isteği zaman aşımına uğradı.'),{status:504});throw error;}finally{clearTimeout(timer);}
+  try {
+    return await fetch(url, { ...init, signal: controller.signal, redirect: 'error' });
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw Object.assign(new Error('Entegrasyon isteği zaman aşımına uğradı.'), { status: 504 });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function integrationBody(request) { try { return await readJson(request); } catch(error) { throw Object.assign(error,{status:error.status||400}); } }
 async function handleFirecrawl(request,env) {
@@ -144,8 +379,18 @@ async function handleFirecrawl(request,env) {
   }catch(error){return send(error.status||502,{error:'Firecrawl isteği başarısız oldu.'});}
 }
 async function composioCall(path,env,init={}) {
-  const response=await integrationFetch(`https://backend.composio.dev/api/v3.1${path}`,{...init,headers:{'x-api-key':String(env.COMPOSIO_API_KEY||'').trim(),'Content-Type':'application/json',...(init.headers||{})}});
-  const result=await response.json().catch(()=>({}));if(!response.ok)return {error:true,status:response.status};return {data:result,status:response.status};
+  const headers = new Headers(init.headers);
+  headers.set('x-api-key', String(env.COMPOSIO_API_KEY || '').trim());
+  headers.set('Content-Type', 'application/json');
+  const response = await integrationFetch(`https://backend.composio.dev/api/v3.1${path}`, { ...init, headers });
+  if (!response.ok) return { error: true, status: response.status };
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    return { error: true, status: 502 };
+  }
+  return { data, status: response.status };
 }
 async function getComposioSession(user,env) {
   const row=await env.DB.prepare('SELECT session_id FROM composio_sessions WHERE user_id=?1').bind(user.id).first();if(row?.session_id)return row.session_id;
@@ -157,7 +402,13 @@ async function getComposioSession(user,env) {
 async function handleComposio(request,env,action) {
   if(request.method!=='POST')return send(405,{error:'Bu uç nokta yalnızca POST kabul eder.'},{Allow:'POST'});
   if(!integrationConfigured(env.COMPOSIO_API_KEY))return send(503,{error:'Composio kapalı: COMPOSIO_API_KEY sunucu tarafında tanımlı değil.'});
-  const user=await requireUser(request,env);if(user instanceof Response)return user;if(!env.DB)return send(503,{error:'Composio için kullanıcı oturumu saklayan D1 veritabanı gerekli.'});
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  if (!env.DB) {
+    return send(503, { error: 'Composio için kullanıcı oturumu saklayan D1 veritabanı gerekli.' });
+  }
   const blocked=accessError(request);if(blocked)return blocked;
   const sessionId=await getComposioSession(user,env);if(!sessionId)return send(502,{error:'Composio oturumu oluşturulamadı.'});
   if(action==='tools'){
@@ -174,7 +425,13 @@ async function handleComposio(request,env,action) {
 async function handleComposioLink(request,env) {
   if(request.method!=='POST')return send(405,{error:'Bu uç nokta yalnızca POST kabul eder.'},{Allow:'POST'});
   if(!integrationConfigured(env.COMPOSIO_API_KEY))return send(503,{error:'Composio bağlantıları kapalı: COMPOSIO_API_KEY sunucu tarafında tanımlı değil.'});
-  const user=await requireUser(request,env);if(user instanceof Response)return user;if(!env.DB)return send(503,{error:'Composio bağlantısı için kullanıcı oturumunu saklayan D1 veritabanı gerekli.'});
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  if (!env.DB) {
+    return send(503, { error: 'Composio bağlantısı için kullanıcı oturumunu saklayan D1 veritabanı gerekli.' });
+  }
   const blocked=accessError(request);if(blocked)return blocked;
   let body;try{body=await integrationBody(request);}catch(error){return send(error.status||400,{error:error.message});}
   const toolkit=String(body?.toolkit||'').trim().toLowerCase();if(!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(toolkit))return send(400,{error:'Geçerli bir Composio toolkit adı gereklidir.'});
@@ -190,7 +447,13 @@ async function handleComposioLink(request,env) {
 async function handleComposioStatus(request,env) {
   if(request.method!=='GET')return send(405,{error:'Bu uç nokta yalnızca GET kabul eder.'},{Allow:'GET'});
   if(!integrationConfigured(env.COMPOSIO_API_KEY))return send(503,{configured:false,connected:false,error:'COMPOSIO_API_KEY sunucu tarafında tanımlı değil.'});
-  const user=await requireUser(request,env);if(user instanceof Response)return user;if(!env.DB)return send(503,{error:'Composio için D1 veritabanı gerekli.'});
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  if (!env.DB) {
+    return send(503, { error: 'Composio için D1 veritabanı gerekli.' });
+  }
   const blocked=accessError(request);if(blocked)return blocked;
   const sessionId=await getComposioSession(user,env);if(!sessionId)return send(502,{error:'Composio oturumu oluşturulamadı.'});
   const result=await composioCall(`/tool_router/session/${encodeURIComponent(sessionId)}/toolkits?limit=100`,env,{method:'GET'});
@@ -200,4 +463,53 @@ async function handleComposioStatus(request,env) {
 }
 function handleIntegrationStatus(env) { return send(200,{firecrawl:{enabled:true,keyRequired:false},composio:{enabled:integrationConfigured(env.COMPOSIO_API_KEY),loginRequired:true},e2b:{enabled:false,keyConfigured:integrationConfigured(env.E2B_API_KEY),reason:'E2B Code Interpreter SDK Node çekirdek modüllerine bağlı ve bu Cloudflare Worker derlemesine uyumlu değil; çalıştırma kapalı.'}}); }
 function usageUnavailable() { const next=new Date(); next.setUTCHours(24,0,0,0); return {available:false,used:null,remaining:null,limit:10000,resetAtUtc:next.toISOString(),resetVerified:false,reason:'Hesap geneli Cloudflare Workers AI Neurons analitiği için sunucu tarafı Analytics erişimi yapılandırılmadı.'}; }
-export default { async fetch(request,env) { const url=new URL(request.url);if(url.pathname==='/healthz')return send(200,{ok:true});if(url.pathname==='/api/auth/google/start')return googleStart(request,env);if(url.pathname==='/api/auth/google/callback')return googleCallback(request,env);if(url.pathname==='/api/auth/google/config'&&request.method==='GET')return send(200,{configured:googleConfigured(env)});if(url.pathname==='/api/auth/register')return handleAuth(request,env,'register');if(url.pathname==='/api/auth/login')return handleAuth(request,env,'login');if(url.pathname==='/api/auth/logout')return handleAuth(request,env,'logout');if(url.pathname==='/api/auth/me')return handleAuth(request,env,'me');if(url.pathname==='/api/usage'&&request.method==='GET')return send(200,usageUnavailable());if(url.pathname==='/api/status'&&request.method==='GET'){const workersAi=Boolean(env.AI&&!env.SOLARIS_AI_URL);return send(200,{configured:workersAi||Boolean(env.SOLARIS_AI_URL&&env.SOLARIS_AI_TOKEN),provider:workersAi?'cloudflare-workers-ai-free':'self-hosted-ollama',model:workersAi?workersAiModel(env):env.SOLARIS_AI_MODEL||DEFAULT_MODEL,requestedModel:env.SOLARIS_AI_MODEL||DEFAULT_MODEL,imageConfigured:Boolean(env.SOLARIS_IMAGE_URL),authConfigured:Boolean(env.DB),googleAuthConfigured:googleConfigured(env)});}if(url.pathname==='/api/integrations/status'&&request.method==='GET')return handleIntegrationStatus(env);if(url.pathname==='/api/integrations/firecrawl/scrape')return handleFirecrawl(request,env);if(url.pathname==='/api/integrations/composio/link')return handleComposioLink(request,env);if(url.pathname==='/api/integrations/composio/status')return handleComposioStatus(request,env);if(url.pathname==='/api/integrations/composio/tools')return handleComposio(request,env,'tools');if(url.pathname==='/api/integrations/composio/execute')return handleComposio(request,env,'execute');if(url.pathname==='/api/integrations/e2b/run')return send(503,{error:'E2B çalıştırma devre dışı: mevcut SDK Cloudflare Worker ile uyumlu değil.'});if(url.pathname==='/api/generate')return handleGenerate(request,env);if(url.pathname==='/api/game-generate')return handleGame(request,env);if(url.pathname==='/api/image-edit')return handleImageEdit(request,env);if(env.ASSETS?.fetch)return env.ASSETS.fetch(request);return new Response('Not Found',{status:404});} };
+const routes = [
+  { path: '/healthz', handler: () => send(200, { ok: true }) },
+  { path: '/api/auth/google/start', handler: (request, env) => googleStart(request, env) },
+  { path: '/api/auth/google/callback', handler: (request, env) => googleCallback(request, env) },
+  { path: '/api/auth/google/config', method: 'GET', handler: (_request, env) => send(200, { configured: googleConfigured(env) }) },
+  { path: '/api/auth/register', handler: (request, env) => handleAuth(request, env, 'register') },
+  { path: '/api/auth/login', handler: (request, env) => handleAuth(request, env, 'login') },
+  { path: '/api/auth/logout', handler: (request, env) => handleAuth(request, env, 'logout') },
+  { path: '/api/auth/me', handler: (request, env) => handleAuth(request, env, 'me') },
+  { path: '/api/usage', method: 'GET', handler: () => send(200, usageUnavailable()) },
+  {
+    path: '/api/status',
+    method: 'GET',
+    handler: (_request, env) => {
+      const workersAi = Boolean(env.AI && !env.SOLARIS_AI_URL);
+      return send(200, {
+        configured: workersAi || Boolean(env.SOLARIS_AI_URL && env.SOLARIS_AI_TOKEN),
+        provider: workersAi ? 'cloudflare-workers-ai-free' : 'self-hosted-ollama',
+        model: workersAi ? workersAiModel(env) : env.SOLARIS_AI_MODEL || DEFAULT_MODEL,
+        requestedModel: env.SOLARIS_AI_MODEL || DEFAULT_MODEL,
+        imageConfigured: Boolean(env.SOLARIS_IMAGE_URL),
+        authConfigured: Boolean(env.DB),
+        googleAuthConfigured: googleConfigured(env),
+      });
+    },
+  },
+  { path: '/api/integrations/status', method: 'GET', handler: (_request, env) => handleIntegrationStatus(env) },
+  { path: '/api/integrations/firecrawl/scrape', handler: (request, env) => handleFirecrawl(request, env) },
+  { path: '/api/integrations/composio/link', handler: (request, env) => handleComposioLink(request, env) },
+  { path: '/api/integrations/composio/status', handler: (request, env) => handleComposioStatus(request, env) },
+  { path: '/api/integrations/composio/tools', handler: (request, env) => handleComposio(request, env, 'tools') },
+  { path: '/api/integrations/composio/execute', handler: (request, env) => handleComposio(request, env, 'execute') },
+  {
+    path: '/api/integrations/e2b/run',
+    handler: () => send(503, { error: 'E2B çalıştırma devre dışı: mevcut SDK Cloudflare Worker ile uyumlu değil.' }),
+  },
+  { path: '/api/generate', handler: (request, env) => handleGenerate(request, env) },
+  { path: '/api/game-generate', handler: (request, env) => handleGame(request, env) },
+  { path: '/api/image-edit', handler: (request, env) => handleImageEdit(request, env) },
+];
+
+async function handleRequest(request, env) {
+  const { pathname } = new URL(request.url);
+  const route = routes.find((entry) => entry.path === pathname && (!entry.method || entry.method === request.method));
+  if (route) return route.handler(request, env);
+  if (env.ASSETS?.fetch) return env.ASSETS.fetch(request);
+  return new Response('Not Found', { status: 404 });
+}
+
+export default { fetch: handleRequest };
