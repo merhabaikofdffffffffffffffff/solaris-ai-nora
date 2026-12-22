@@ -86,7 +86,7 @@ table.sheet td.fe{color:var(--danger);font-weight:700}
 <link rel="stylesheet" href="assets/fortune-sheet-host.css">
 <link rel="stylesheet" href="assets/music-listen.css?v=music-search-8">
 <link rel="stylesheet" href="assets/live-view.css">
-<script src="assets/music-listen.js?v=music-search-duckduckgo-lite-1" defer></script>
+<script src="assets/music-listen.js?v=music-search-duckduckgo-lite-3" defer></script>
 <script src="assets/nora-ai.js"></script>
 <script src="assets/live-view.js" defer></script>
 <script src="assets/live-studio.js" defer></script>
@@ -265,9 +265,9 @@ window.localWebSearch=async function localWebSearch(query,options={}){
   const response=await fetch(endpoint,{headers:{Accept:'text/plain'},signal:controller.signal});
   if(!response.ok)throw new Error(response.status===429?'Web araması geçici kullanım sınırına ulaştı. Biraz sonra yeniden dene.':`Web araması yanıt vermedi (${response.status}).`);
   const body=(await response.text()).slice(0,50000),found=[];
-  const pattern=/(\d{1,2})\.\s*\[([^\]]{1,300})\]\((https?:\/\/[^)]+)\)\s*([^\n]+)/g;
+  const pattern=/\[([^\]]{1,300})\]\((https?:\/\/[^)\s]+)\)/g;
   for(const match of body.matchAll(pattern)){
-   let href=match[3];try{
+   let href=match[2];try{
     let u=new URL(href);
     if(u.hostname.toLowerCase().endsWith('duckduckgo.com')&&u.pathname==='/l/'){
      const unwrapped=u.searchParams.get('uddg');if(unwrapped)u=new URL(unwrapped);
@@ -275,8 +275,9 @@ window.localWebSearch=async function localWebSearch(query,options={}){
     if(!['https:','http:'].includes(u.protocol)||u.hostname.toLowerCase().endsWith('duckduckgo.com'))continue;
     u.hash='';href=u.href;
    }catch{continue}
-   const title=match[2].replaceAll('&amp;','&').replace(/\s+/g,' ').trim();
-   const snippet=match[4].replace(/\[([^\]]+)\]\((?:https?:\/\/[^)]+)\)/g,'$1').replace(/<[^>]+>/g,' ').replace(/[*_`#]/g,'').replace(/\s+/g,' ').trim().slice(0,700);
+   const title=match[1].replaceAll('&amp;','&').replace(/\s+/g,' ').trim();
+   const fromLine=body.slice(match.index+match[0].length,match.index+match[0].length+700).split(/\n+/).find(line=>line.trim())||'';
+   const snippet=fromLine.replace(/\[([^\]]+)\]\((?:https?:\/\/[^)]+)\)/g,'$1').replace(/<[^>]+>/g,' ').replace(/[*_`#]/g,'').replace(/\s+/g,' ').trim().slice(0,700);
    if(title&&!found.some(item=>item.url===href))found.push({title,url:href,snippet,domain:new URL(href).hostname.replace(/^www\./,'')});
    if(found.length>=limit)break;
   }

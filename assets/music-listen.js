@@ -226,7 +226,7 @@
     const host = url.hostname.toLowerCase().replace(/^www\./, '');
     let id = '';
     if (host === 'youtu.be') id = url.pathname.split('/').filter(Boolean)[0] || '';
-    else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+    else if (['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com'].includes(host)) {
       const parts = url.pathname.split('/').filter(Boolean);
       if (parts[0] === 'watch') id = url.searchParams.get('v') || '';
       else if (['embed', 'shorts', 'live'].includes(parts[0])) id = parts[1] || '';
@@ -315,7 +315,7 @@
       const url = new URL(String(value || ''));
       if (url.protocol !== 'https:') return null;
       const host = url.hostname.toLowerCase().replace(/^www\./, '');
-      const allowed = ['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'open.spotify.com', 'music.apple.com', 'soundcloud.com', 'bandcamp.com', 'deezer.com', 'tidal.com', 'music.amazon.com'];
+      const allowed = ['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com', 'youtu.be', 'open.spotify.com', 'music.apple.com', 'soundcloud.com', 'bandcamp.com', 'deezer.com', 'tidal.com', 'music.amazon.com'];
       return allowed.some(domain => host === domain || host.endsWith(`.${domain}`)) ? url.href : null;
     } catch {
       return null;
