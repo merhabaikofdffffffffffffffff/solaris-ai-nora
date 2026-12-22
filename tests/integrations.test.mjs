@@ -24,6 +24,49 @@ test('persistent login session lasts one year', () => {
   assert.match(workerSource, /Max-Age=\$\{SESSION_DAYS\*86400\}/);
 });
 
+test('chat prefers the configured self-hosted AI server', async () => {
+  const originalFetch = globalThis.fetch;
+  let aiUrl;
+  let aiAuthorization;
+  let aiBody;
+  globalThis.fetch = async (url, init) => {
+    aiUrl = url;
+    aiAuthorization = init.headers.Authorization;
+    aiBody = JSON.parse(init.body);
+    return new Response(JSON.stringify({ message: { content: 'Hızlı cevap.' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://solaris.example/api/solaris/chat', {
+      method: 'POST',
+      headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.240', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'Selam' }] }),
+    }), {
+      DB: {
+        prepare() {
+          return {
+            bind() { return this; },
+            async first() { return { id: 'test-user', email: 'test@example.com' }; },
+          };
+        },
+      },
+      SOLARIS_AI_URL: 'https://ai.example.com',
+      SOLARIS_AI_TOKEN: 'test-ai-token',
+      SOLARIS_AI_MODEL: 'qwen3:4b',
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(aiUrl, 'https://ai.example.com/api/chat');
+    assert.equal(aiAuthorization, 'Bearer test-ai-token');
+    assert.equal(aiBody.model, 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free');
+    assert.match(await response.text(), /Hızlı cevap/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('auth initializes missing D1 tables before username registration', async () => {
   let inserted = null;
   const statements = [];

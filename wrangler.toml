@@ -4,7 +4,7 @@ compatibility_date = "2026-12-03"
 workers_dev = true
 
 [vars]
-SOLARIS_AI_MODEL = "qwen3:4b"
+SOLARIS_AI_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
 [ai]
 binding = "AI"

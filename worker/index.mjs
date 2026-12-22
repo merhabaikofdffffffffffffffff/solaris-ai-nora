@@ -251,7 +251,7 @@ function messagesFromPayload(payload) {
   })).filter((message) => message.content);
   return cleanRepeatedAssistantMessages(messages);
 }
-async function callLocal(messages,env,{json=false,maxOutputTokens=2048}={}) {
+async function callLocal(messages,env,{json=false,maxOutputTokens=2048,model}={}) {
   const base=localUrl(env);
   if(!base&&env.AI){
     try{
@@ -267,11 +267,26 @@ async function callLocal(messages,env,{json=false,maxOutputTokens=2048}={}) {
   if(!String(env.SOLARIS_AI_TOKEN||'').trim())throw Object.assign(new Error('SOLARIS_AI_TOKEN yapılandırılmamış.'),{status:503});
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
   try{
-    const body={model:env.SOLARIS_AI_MODEL||DEFAULT_MODEL,messages,stream:false,format:json?'json':undefined,options:{temperature:0.55,frequency_penalty:0.85,presence_penalty:0.65,repeat_penalty:1.3,repeat_last_n:128,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))}};
-    const r=await fetch(`${base}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${env.SOLARIS_AI_TOKEN}`},body:JSON.stringify(body),signal:controller.signal});
+    const selectedModel=model||env.SOLARIS_AI_MODEL||DEFAULT_MODEL;
+    const openAiCompatible=String(env.SOLARIS_AI_PROVIDER||'').toLowerCase()==='openai'||/\/v1\/?$/.test(base);
+    const endpoint=openAiCompatible?(base.endsWith('/v1')?`${base}/chat/completions`:`${base}/v1/chat/completions`):`${base}/api/chat`;
+    const body=openAiCompatible?{
+      model:selectedModel,
+      messages,
+      stream:false,
+      max_tokens:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048)),
+      temperature:0.55,
+    }:{
+      model:selectedModel,
+      messages,
+      stream:false,
+      format:json?'json':undefined,
+      options:{temperature:0.55,frequency_penalty:0.85,presence_penalty:0.65,repeat_penalty:1.3,repeat_last_n:128,num_predict:Math.min(8192,Math.max(128,Number(maxOutputTokens)||2048))},
+    };
+    const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${env.SOLARIS_AI_TOKEN}`},body:JSON.stringify(body),signal:controller.signal});
     const data=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(data?.error||`Yerel AI sunucusu (${r.status})`);
-    const text=data?.message?.content||data?.response||'';
+    const text=data?.message?.content||data?.choices?.[0]?.message?.content||data?.response||'';
     if(!String(text).trim())throw new Error('Yerel model boş yanıt verdi.');
     return String(text).trim();
   }catch(e){
@@ -340,9 +355,6 @@ async function handleSolarisChat(request, env) {
   if (user instanceof Response) return user;
   const blocked = accessError(request);
   if (blocked) return blocked;
-  if (!String(env.OPENROUTER_API_KEY || '').trim()) {
-    return send(503, { error: { message: 'OPENROUTER_API_KEY Cloudflare ortam değişkeninde yapılandırılmamış.' } });
-  }
   let payload;
   try {
     payload = await readJson(request);
@@ -355,6 +367,25 @@ async function handleSolarisChat(request, env) {
   resetDaily();
   if (dailyCount >= DAILY_MAX_REQUESTS) return send(429, { error: { message: 'Günlük AI kullanım sınırına ulaşıldı.' } });
   dailyCount += 1;
+
+  if (String(env.SOLARIS_AI_URL || '').trim()) {
+    try {
+      const text = await callLocal(payload.messages, env, {
+        json: payload?.response_format?.type === 'json_object',
+        maxOutputTokens: payload?.max_tokens,
+        model: payload?.model || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+      });
+      return openRouterJson(new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    } catch (error) {
+      return send(error?.status || 502, { error: { message: error?.message || 'Özel AI sunucusuna ulaşılamadı.' } });
+    }
+  }
+
+  if (!String(env.OPENROUTER_API_KEY || '').trim()) {
+    return send(503, { error: { message: 'AI sunucusu yapılandırılmamış. SOLARIS_AI_URL/SOLARIS_AI_TOKEN veya OPENROUTER_API_KEY tanımlayın.' } });
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90000);
