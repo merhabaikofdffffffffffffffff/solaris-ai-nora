@@ -1,11 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import worker from '../worker/index.mjs';
 
 const require = createRequire(import.meta.url);
 const { callModel, toMessages } = require('../server.js');
 const json = async (response) => response.json();
+
+test('login UI uses saved username and has no Google login button', () => {
+  const auth = fs.readFileSync(new URL('../assets/auth.js', import.meta.url), 'utf8');
+  assert.match(auth, /Kullanıcı adı/);
+  assert.match(auth, /solaris\.lastUsername/);
+  assert.doesNotMatch(auth, /Google ile Giriş Yap/);
+});
+
+test('persistent login session lasts one year', () => {
+  const workerSource = fs.readFileSync(new URL('../worker/index.mjs', import.meta.url), 'utf8');
+  assert.match(workerSource, /const SESSION_DAYS = 365;/);
+  assert.match(workerSource, /Max-Age=\$\{SESSION_DAYS\*86400\}/);
+});
 
 function authenticatedEnv(extra = {}) {
   const statement = {

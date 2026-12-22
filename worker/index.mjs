@@ -11,7 +11,7 @@ let dailyCount = 0;
 let gameDailyCount = 0;
 
 function send(status, value, headers = {}) { return new Response(JSON.stringify(value), { status, headers: { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', ...headers } }); }
-const SESSION_DAYS = 14;
+const SESSION_DAYS = 365;
 function b64(bytes) {
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
@@ -31,7 +31,7 @@ async function currentUser(request, env) {
   const token = cookieToken(request);
   if (!token || !env.DB) return null;
   const hash = await digest(token);
-  const row = await env.DB.prepare('SELECT users.id, users.email FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=?1 AND sessions.expires_at>?2')
+  const row = await env.DB.prepare('SELECT users.id, users.email, users.username FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=?1 AND sessions.expires_at>?2')
     .bind(hash, Date.now())
     .first();
   return row || null;
@@ -49,6 +49,8 @@ function isValidEmail(email) {
   const domainLabels = parts[1].split('.');
   return domainLabels.length > 1 && domainLabels.every((label) => label.length > 0);
 }
+function normalizeUsername(value) { return String(value || '').trim().toLowerCase(); }
+function isValidUsername(username) { return /^[a-z0-9_.-]{3,30}$/.test(normalizeUsername(username)); }
 function oauthRedirect(request,env) { return String(env.GOOGLE_REDIRECT_URI||new URL('/api/auth/google/callback',request.url).href).trim(); }
 async function googleStart(request,env) {
   if(request.method!=='GET')return send(405,{error:'Bu uç nokta yalnızca GET kabul eder.'},{Allow:'GET'});
@@ -74,7 +76,7 @@ async function googleCallback(request,env) {
   const email=String(profile.email||'').trim().toLowerCase();if(!profileResponse.ok||!profile.sub||!profile.email||profile.email_verified!==true)return send(502,{error:'Google hesabı doğrulanamadı.'});
   let user=await env.DB.prepare('SELECT u.id,u.email FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=?1 AND a.provider_user_id=?2').bind('google',String(profile.sub)).first();
   if(!user)user=await env.DB.prepare('SELECT id,email FROM users WHERE email=?1').bind(email).first();
-  if(!user){const salt=new Uint8Array(16);crypto.getRandomValues(salt);const id=crypto.randomUUID(),placeholder=await passwordHash(crypto.randomUUID(),salt);await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)').bind(id,email,placeholder,b64(salt),Date.now()).run();user={id,email};}
+  if(!user){const salt=new Uint8Array(16);crypto.getRandomValues(salt);const id=crypto.randomUUID(),placeholder=await passwordHash(crypto.randomUUID(),salt);const username=email.split('@')[0].replace(/[^a-z0-9_.-]/g,'').slice(0,30)||`user_${id.slice(0,8)}`;await env.DB.prepare('INSERT INTO users(id,email,username,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5,?6)').bind(id,email,username,placeholder,b64(salt),Date.now()).run();user={id,email,username};}
   await env.DB.prepare('INSERT OR IGNORE INTO oauth_accounts(provider,provider_user_id,user_id,created_at) VALUES(?1,?2,?3,?4)').bind('google',String(profile.sub),user.id,Date.now()).run();
   const token=b64(crypto.getRandomValues(new Uint8Array(32)));await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)').bind(await digest(token),user.id,Date.now()+SESSION_DAYS*86400000).run();
   const headers=new Headers({Location:'/'});headers.append('Set-Cookie',sessionCookie(token));headers.append('Set-Cookie','solaris_oauth_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');return new Response(null,{status:302,headers});
@@ -94,57 +96,58 @@ async function handleAuth(request, env, action) {
     return send(200, { ok: true }, { 'Set-Cookie': clearSessionCookie() });
   }
   const body = await authBody(request);
-  const email = String(body?.email || '').trim().toLowerCase();
+  const username = normalizeUsername(body?.username);
   const password = String(body?.password || '');
-  if (!isValidEmail(email) || password.length < 8) {
-    return send(400, { error: 'Geçerli bir e-posta ve en az 8 karakterli parola girin.' });
+  if (!isValidUsername(username) || password.length < (action === 'register' ? 8 : 1)) {
+    return send(400, { error: 'Geçerli bir kullanıcı adı ve parola girin.' });
   }
   if (action === 'register') {
-    return registerUser(env, email, password);
+    return registerUser(env, username, password);
   }
-  return loginUser(env, email, password);
+  return loginUser(env, username, password);
 }
 async function currentUserResponse(request, env) {
   const user = await currentUser(request, env);
   return send(200, {
     authenticated: Boolean(user),
-    user: user ? { id: user.id, email: user.email } : null,
+    user: user ? { id: user.id, username: user.username || user.email } : null,
   });
 }
-async function registerUser(env, email, password) {
-  const existing = await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first();
+async function registerUser(env, username, password) {
+  const existing = await env.DB.prepare('SELECT id FROM users WHERE username=?1').bind(username).first();
   if (existing) {
-    return send(409, { error: 'Bu e-posta zaten kayıtlı.' });
+    return send(409, { error: 'Bu kullanıcı adı zaten kayıtlı.' });
   }
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
   const hash = await passwordHash(password, salt);
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)')
-    .bind(id, email, hash, b64(salt), Date.now())
+  const email = `${username}@local.solaris`;
+  await env.DB.prepare('INSERT INTO users(id,email,username,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5,?6)')
+    .bind(id, email, username, hash, b64(salt), Date.now())
     .run();
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
   await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)')
     .bind(await digest(token), id, Date.now() + SESSION_DAYS * 86400000)
     .run();
-  return send(201, { ok: true, user: { id, email } }, { 'Set-Cookie': sessionCookie(token) });
+  return send(201, { ok: true, user: { id, username } }, { 'Set-Cookie': sessionCookie(token) });
 }
-async function loginUser(env, email, password) {
-  const user = await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1')
-    .bind(email)
+async function loginUser(env, username, password) {
+  const user = await env.DB.prepare('SELECT id,email,username,password_hash,password_salt FROM users WHERE username=?1')
+    .bind(username)
     .first();
   if (!user) {
-    return send(401, { error: 'E-posta veya parola hatalı.' });
+    return send(401, { error: 'Kullanıcı adı veya parola hatalı.' });
   }
   const hash = await passwordHash(password, unb64(user.password_salt));
   if (hash !== user.password_hash) {
-    return send(401, { error: 'E-posta veya parola hatalı.' });
+    return send(401, { error: 'Kullanıcı adı veya parola hatalı.' });
   }
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
   await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)')
     .bind(await digest(token), user.id, Date.now() + SESSION_DAYS * 86400000)
     .run();
-  return send(200, { ok: true, user: { id: user.id, email: user.email } }, { 'Set-Cookie': sessionCookie(token) });
+  return send(200, { ok: true, user: { id: user.id, username: user.username || username } }, { 'Set-Cookie': sessionCookie(token) });
 }
 async function requireUser(request,env) { const user=await currentUser(request,env);return user||send(401,{error:'AI özelliklerini kullanmak için Solaris hesabınızla giriş yapın.'}); }
 function clientIp(request) { return request.headers.get('CF-Connecting-IP') || request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown'; }
