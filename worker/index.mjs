@@ -96,6 +96,9 @@ async function handleAuth(request, env, action) {
   if (!env.DB) {
     return send(503, { error: 'Hesap sistemi henüz yapılandırılmadı.' });
   }
+  if (action === 'register' || action === 'login') {
+    await ensureUsernameColumn(env.DB);
+  }
   if (action === 'me') {
     return currentUserResponse(request, env);
   }
@@ -112,6 +115,19 @@ async function handleAuth(request, env, action) {
     return registerUser(env, username, password);
   }
   return loginUser(env, username, password);
+}
+async function ensureUsernameColumn(db) {
+  try {
+    const columns = await db.prepare('PRAGMA table_info(users)').all();
+    const hasUsername = (columns.results || []).some((column) => column.name === 'username');
+    if (!hasUsername) {
+      await db.prepare('ALTER TABLE users ADD COLUMN username TEXT').run();
+      await db.prepare("UPDATE users SET username = lower(substr(email, 1, instr(email, '@') - 1)) || '_' || lower(substr(id, 1, 8)) WHERE username IS NULL").run();
+      await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users(username)').run();
+    }
+  } catch (error) {
+    if (!/duplicate column|already exists/i.test(String(error?.message || error))) return;
+  }
 }
 async function currentUserResponse(request, env) {
   const user = await currentUser(request, env);
