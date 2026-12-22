@@ -114,18 +114,28 @@ async function currentUserResponse(request, env) {
   });
 }
 async function registerUser(env, username, password) {
-  const existing = await env.DB.prepare('SELECT id FROM users WHERE username=?1').bind(username).first();
-  if (existing) {
-    return send(409, { error: 'Bu kullanıcı adı zaten kayıtlı.' });
+  let existing;
+  try {
+    existing = await env.DB.prepare('SELECT id FROM users WHERE username=?1').bind(username).first();
+  } catch {
+    const email = `${username}@local.solaris`;
+    existing = await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first();
   }
+  if (existing) return send(409, { error: 'Bu kullanıcı adı zaten kayıtlı.' });
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
   const hash = await passwordHash(password, salt);
   const id = crypto.randomUUID();
   const email = `${username}@local.solaris`;
-  await env.DB.prepare('INSERT INTO users(id,email,username,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5,?6)')
-    .bind(id, email, username, hash, b64(salt), Date.now())
-    .run();
+  try {
+    await env.DB.prepare('INSERT INTO users(id,email,username,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5,?6)')
+      .bind(id, email, username, hash, b64(salt), Date.now())
+      .run();
+  } catch {
+    await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)')
+      .bind(id, email, hash, b64(salt), Date.now())
+      .run();
+  }
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
   await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)')
     .bind(await digest(token), id, Date.now() + SESSION_DAYS * 86400000)
@@ -133,9 +143,25 @@ async function registerUser(env, username, password) {
   return send(201, { ok: true, user: { id, username } }, { 'Set-Cookie': sessionCookie(token) });
 }
 async function loginUser(env, username, password) {
-  const user = await env.DB.prepare('SELECT id,email,username,password_hash,password_salt FROM users WHERE username=?1')
-    .bind(username)
-    .first();
+  let user;
+  try {
+    user = await env.DB.prepare('SELECT id,email,username,password_hash,password_salt FROM users WHERE username=?1')
+      .bind(username)
+      .first();
+  } catch {
+    user = null;
+  }
+  if (!user && username.includes('@')) {
+    user = await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1')
+      .bind(username)
+      .first();
+  }
+  if (!user) {
+    const prefixEmail = `${username}@local.solaris`;
+    user = await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1')
+      .bind(prefixEmail)
+      .first();
+  }
   if (!user) {
     return send(401, { error: 'Kullanıcı adı veya parola hatalı.' });
   }
