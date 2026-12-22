@@ -83,7 +83,7 @@ async function googleCallback(request,env) {
   const email=String(profile.email||'').trim().toLowerCase();if(!profileResponse.ok||!profile.sub||!profile.email||profile.email_verified!==true)return send(502,{error:'Google hesabı doğrulanamadı.'});
   let user=await env.DB.prepare('SELECT u.id,u.email FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=?1 AND a.provider_user_id=?2').bind('google',String(profile.sub)).first();
   if(!user)user=await env.DB.prepare('SELECT id,email FROM users WHERE email=?1').bind(email).first();
-  if(!user){const salt=new Uint8Array(16);crypto.getRandomValues(salt);const id=crypto.randomUUID(),placeholder=await passwordHash(crypto.randomUUID(),salt);const username=email.split('@')[0].replace(/[^a-z0-9_.-]/g,'').slice(0,30)||`user_${id.slice(0,8)}`;await env.DB.prepare('INSERT INTO users(id,email,username,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5,?6)').bind(id,email,username,placeholder,b64(salt),Date.now()).run();user={id,email,username};}
+  if(!user){const salt=new Uint8Array(16);crypto.getRandomValues(salt);const id=crypto.randomUUID(),placeholder=await passwordHash(crypto.randomUUID(),salt);await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)').bind(id,email,placeholder,b64(salt),Date.now()).run();user={id,email};}
   await env.DB.prepare('INSERT OR IGNORE INTO oauth_accounts(provider,provider_user_id,user_id,created_at) VALUES(?1,?2,?3,?4)').bind('google',String(profile.sub),user.id,Date.now()).run();
   const token=b64(crypto.getRandomValues(new Uint8Array(32)));await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)').bind(await digest(token),user.id,Date.now()+SESSION_DAYS*86400000).run();
   const headers=new Headers({Location:'/'});headers.append('Set-Cookie',sessionCookie(token));headers.append('Set-Cookie','solaris_oauth_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');return new Response(null,{status:302,headers});
@@ -96,8 +96,11 @@ async function handleAuth(request, env, action) {
   if (!env.DB) {
     return send(503, { error: 'Hesap sistemi henüz yapılandırılmadı.' });
   }
-  if (action === 'register' || action === 'login') {
-    await ensureUsernameColumn(env.DB);
+  try {
+    await ensureAuthSchema(env.DB);
+  } catch (error) {
+    console.error('Auth schema initialization failed:', error);
+    return send(503, { error: 'Hesap veritabanı hazırlanamadı. Lütfen biraz sonra tekrar deneyin.' });
   }
   if (action === 'me') {
     return currentUserResponse(request, env);
@@ -111,23 +114,29 @@ async function handleAuth(request, env, action) {
   if (!isValidUsername(username) || password.length < (action === 'register' ? 8 : 1)) {
     return send(400, { error: 'Geçerli bir kullanıcı adı ve parola girin.' });
   }
-  if (action === 'register') {
-    return registerUser(env, username, password);
-  }
-  return loginUser(env, username, password);
-}
-async function ensureUsernameColumn(db) {
   try {
-    const columns = await db.prepare('PRAGMA table_info(users)').all();
-    const hasUsername = (columns.results || []).some((column) => column.name === 'username');
-    if (!hasUsername) {
-      await db.prepare('ALTER TABLE users ADD COLUMN username TEXT').run();
-      await db.prepare("UPDATE users SET username = lower(substr(email, 1, instr(email, '@') - 1)) || '_' || lower(substr(id, 1, 8)) WHERE username IS NULL").run();
-      await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users(username)').run();
+    if (action === 'register') {
+      return await registerUser(env, username, password);
     }
+    return await loginUser(env, username, password);
   } catch (error) {
-    if (!/duplicate column|already exists/i.test(String(error?.message || error))) return;
+    return send(500, { error: 'Hesap işlemi sırasında sunucu hatası oluştu.' });
   }
+}
+async function ensureAuthSchema(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    password_salt TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  )`).run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS sessions_expires_idx ON sessions(expires_at)').run();
 }
 async function currentUserResponse(request, env) {
   const user = await currentUser(request, env);
@@ -137,28 +146,16 @@ async function currentUserResponse(request, env) {
   });
 }
 async function registerUser(env, username, password) {
-  let existing;
-  try {
-    existing = await env.DB.prepare('SELECT id FROM users WHERE username=?1').bind(username).first();
-  } catch {
-    const email = `${username}@local.solaris`;
-    existing = await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first();
-  }
+  const email = `${username}@local.solaris`;
+  const existing = await env.DB.prepare('SELECT id FROM users WHERE email=?1').bind(email).first();
   if (existing) return send(409, { error: 'Bu kullanıcı adı zaten kayıtlı.' });
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
   const hash = await passwordHash(password, salt);
   const id = crypto.randomUUID();
-  const email = `${username}@local.solaris`;
-  try {
-    await env.DB.prepare('INSERT INTO users(id,email,username,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5,?6)')
-      .bind(id, email, username, hash, b64(salt), Date.now())
-      .run();
-  } catch {
-    await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)')
-      .bind(id, email, hash, b64(salt), Date.now())
-      .run();
-  }
+  await env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5)')
+    .bind(id, email, hash, b64(salt), Date.now())
+    .run();
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
   await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?1,?2,?3)')
     .bind(await digest(token), id, Date.now() + SESSION_DAYS * 86400000)
@@ -166,25 +163,10 @@ async function registerUser(env, username, password) {
   return send(201, { ok: true, user: { id, username } }, { 'Set-Cookie': sessionCookie(token) });
 }
 async function loginUser(env, username, password) {
-  let user;
-  try {
-    user = await env.DB.prepare('SELECT id,email,username,password_hash,password_salt FROM users WHERE username=?1')
-      .bind(username)
-      .first();
-  } catch {
-    user = null;
-  }
-  if (!user && username.includes('@')) {
-    user = await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1')
-      .bind(username)
-      .first();
-  }
-  if (!user) {
-    const prefixEmail = `${username}@local.solaris`;
-    user = await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1')
-      .bind(prefixEmail)
-      .first();
-  }
+  const email = username.includes('@') ? username : `${username}@local.solaris`;
+  const user = await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM users WHERE email=?1')
+    .bind(email)
+    .first();
   if (!user) {
     return send(401, { error: 'Kullanıcı adı veya parola hatalı.' });
   }

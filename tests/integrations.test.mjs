@@ -24,6 +24,39 @@ test('persistent login session lasts one year', () => {
   assert.match(workerSource, /Max-Age=\$\{SESSION_DAYS\*86400\}/);
 });
 
+test('auth initializes missing D1 tables before username registration', async () => {
+  let inserted = null;
+  const statements = [];
+  const db = {
+    prepare(sql) {
+      statements.push(sql);
+      const statement = {
+        bind(...values) {
+          this.values = values;
+          return this;
+        },
+        async first() { return null; },
+        async run() {
+          if (sql.includes('INSERT INTO users')) inserted = { sql, values: this.values };
+          return { success: true };
+        },
+      };
+      return statement;
+    },
+  };
+  const response = await worker.fetch(new Request('https://solaris.example/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'testuser', password: 'testpass123' }),
+  }), { DB: db });
+
+  assert.equal(response.status, 201);
+  assert.doesNotMatch(inserted.sql, /username/);
+  assert.equal(inserted.values[1], 'testuser@local.solaris');
+  assert.ok(statements.some((sql) => /CREATE TABLE IF NOT EXISTS users/.test(sql)));
+  assert.ok(statements.some((sql) => /CREATE TABLE IF NOT EXISTS sessions/.test(sql)));
+});
+
 function authenticatedEnv(extra = {}) {
   const statement = {
     bind() { return this; },
