@@ -1,4 +1,4 @@
-name = "solaris-ai"
+name = "solaris-ai-nora"
 main = "worker/index.mjs"
 compatibility_date = "2026-12-03"
 workers_dev = true
@@ -12,7 +12,7 @@ binding = "AI"
 [[d1_databases]]
 binding = "DB"
 database_name = "solaris-auth"
-database_id = "998dd5bb-85ef-4413-8db5-e060e045141d"
+database_id = "75e1802e-a55c-4d77-a5b4-2cf3d9b6cc8b"
 migrations_dir = "migrations"
 
 [assets]
