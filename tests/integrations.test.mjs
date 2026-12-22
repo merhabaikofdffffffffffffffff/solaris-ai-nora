@@ -15,7 +15,7 @@ test('login UI uses saved username and has no Google login button', () => {
   assert.doesNotMatch(auth, /autocomplete="username"|autocomplete="current-password"|autocomplete="new-password"/);
   assert.match(auth, /solaris_access_name/);
   assert.match(auth, /solaris_access_secret/);
-  assert.match(auth, /text-security:disc/);
+  assert.match(auth, /type="password"/);
 });
 
 test('persistent login session lasts one year', () => {

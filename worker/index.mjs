@@ -92,7 +92,6 @@ async function handleAuth(request, env, action) {
   try {
     await ensureAuthSchema(env.DB);
   } catch (error) {
-    console.error('Auth schema initialization failed:', error);
     return send(503, { error: 'Hesap veritabanı hazırlanamadı. Lütfen biraz sonra tekrar deneyin.' });
   }
   if (action === 'me') {
