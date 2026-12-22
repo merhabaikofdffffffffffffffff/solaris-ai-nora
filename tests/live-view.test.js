@@ -257,6 +257,14 @@ test('removes the WebContainer loader and ensure calls from both chat entry poin
   }
 });
 
+test('uses Nemotron without fallback text or local game fallback in both entry points', () => {
+  for (const file of ['../index.html', '../ai-studio.html']) {
+    const source = fs.readFileSync(path.join(__dirname, file), 'utf8');
+    assert.doesNotMatch(source, /yerel oyun taslağı açıldı|sunucu AI yedeği|SolarisNoraAI|Pollinations|\/api\/generate/);
+    assert.match(source, /Solaris AI Nemotron modelini kullanır/);
+  }
+});
+
 test('NORA system instructions request complete UI implementations in a single HTML block', () => {
   const source = fs.readFileSync(path.join(__dirname, '../assets/nora-ai.js'), 'utf8');
   assert.match(source, /Kullanıcı görsel bir arayüz, uygulama, oyun veya web sayfası istediğinde/);
