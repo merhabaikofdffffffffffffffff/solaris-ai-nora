@@ -16,7 +16,7 @@ function loadNora(responses, requests, integrationCalls = [], localWebSearch, se
     document: { createElement: () => ({ getContext: () => null }) },
     navigator: { userAgent: 'Node test', language: 'tr-TR', hardwareConcurrency: 4, maxTouchPoints: 0 },
     screen: { width: 1280, height: 800 },
-    Intl, Date, Math, AbortController, DOMException, Headers, setTimeout, clearTimeout,
+    Intl, Date, Math, AbortController, DOMException, Headers, TextDecoder, Uint8Array, setTimeout, clearTimeout,
     fetch: async (_url, init = {}) => {
       if (_url === '/api/integrations/status') return { ok: true, json: async () => ({ firecrawl: { enabled: true }, composio: { enabled: false } }) };
       if (_url === '/api/integrations/firecrawl/scrape') {
@@ -30,12 +30,39 @@ function loadNora(responses, requests, integrationCalls = [], localWebSearch, se
       }
       requests.push(JSON.parse(init.body));
       const item = responses.shift();
+      if (item?.delay) await new Promise((resolve) => setTimeout(resolve, item.delay));
+      if (item?.status) return { ok: false, status: item.status, headers: { get: () => item.retryAfter || null }, json: async () => ({ error: { message: item.error || 'Provider error' } }) };
+      if (item?.stream) return new Response(item.stream, { headers: { 'Content-Type': 'text/event-stream' } });
       return { ok: true, json: async () => ({ choices: [{ message: { content: item.text, tool_calls: item.toolCalls }, finish_reason: item.reason }] }) };
     }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/nora-ai.js'), 'utf8'), context);
-  return window.SolarisNoraAI;
+  return window.SolarisAI;
 }
+
+test('streams Nemotron text from the same-origin Solaris AI endpoint', async () => {
+  const requests = [];
+  const stream = [
+    { choices: [{ delta: { content: 'Solaris ' } }] },
+    { choices: [{ delta: { content: 'AI' }, finish_reason: 'stop' }] },
+  ].map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n';
+  const ai = loadNora([{ stream }], requests);
+
+  const result = await ai.askAI([{ role: 'user', content: 'Soru?' }]);
+
+  assert.equal(result.text, 'Solaris AI');
+  assert.equal(result.engine, 'Solaris AI (Nemotron)');
+  assert.equal(requests[0].model, 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free');
+  assert.equal(requests[0].stream, true);
+});
+
+test('surfaces OpenRouter 429 and Retry-After without provider fallback', async () => {
+  const requests = [];
+  const ai = loadNora([{ status: 429, retryAfter: '37', error: 'Rate limit exceeded' }], requests);
+
+  await assert.rejects(ai.askAI([{ role: 'user', content: 'Soru?' }]), /37 sn/);
+  assert.equal(requests.length, 1);
+});
 
 test('continues code output up to eight times and preserves exact chunk whitespace', async () => {
   const responses = [
@@ -59,15 +86,17 @@ test('continues code output up to eight times and preserves exact chunk whitespa
   }
 });
 
-test('evaluates local arithmetic without dynamic code execution', async () => {
-  const ai = loadNora([], []);
+test('routes arithmetic requests to Solaris AI without evaluating user code locally', async () => {
+  const requests = [];
+  const ai = loadNora([{ text: '14' }, { text: '512' }, { text: 'Bunu güvenli biçimde hesaplayamam.' }], requests);
   const result = await ai.askAI([{ role: 'user', content: '2 + 3 * 4 hesapla' }]);
   const exponent = await ai.askAI([{ role: 'user', content: '2^3^2 kaç eder' }]);
   const injection = await ai.askAI([{ role: 'user', content: 'hesapla 2 + globalThis.process.exit()' }]);
 
   assert.match(result.text, /14/);
   assert.match(exponent.text, /512/);
-  assert.doesNotMatch(injection.text, /Hesapladım:/);
+  assert.match(injection.text, /güvenli/);
+  assert.equal(requests.length, 3);
 });
 
 test('uses Ax private reasoning and structured final answer without changing provider history', async () => {
@@ -113,7 +142,7 @@ test('uses Ax private reasoning and structured final answer without changing pro
     assert.equal(request.presence_penalty, 0.65);
   }
   assert.deepEqual(progress.filter((event) => event.type === 'status').map((event) => event.message), [
-    'NORA yanıtı oluşturuyor...',
+    'Solaris AI yanıtı oluşturuyor...',
     'Ax yanıtı gözden geçiriyor...',
     'Ax yanıt kontrolünü tamamladı.',
   ]);
@@ -338,15 +367,16 @@ test('does not report plan steps completed before they are started', async () =>
   assert.match(requests[2].messages.at(-1).content, /durum geçişine izin verilmiyor/);
 });
 
-test('delegates work to a separately selected Solaris Worker model', async () => {
+test('delegates specialist work through the Solaris AI Nemotron provider', async () => {
   const requests = [];
   const serverRequests = [];
   const toolCall = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } });
   const ai = loadNora([
     { text: '', reason: 'tool_calls', toolCalls: [toolCall('plan', 'agent_plan', { goal: 'Review a proposal', steps: ['Get independent analysis'] })] },
     { text: '', reason: 'tool_calls', toolCalls: [toolCall('analyst', 'agent_delegate', { role: 'analyst', task: 'Identify risks', context: 'Proposal summary' })] },
+    { text: 'The proposal omits a rollback plan.', reason: 'stop' },
     { text: 'The analyst found two risks.', reason: 'stop' },
-  ], requests, [], undefined, [{ text: 'The proposal omits a rollback plan.' }], serverRequests);
+  ], requests, [], undefined, [], serverRequests);
 
   const result = await ai.askAI(
     [{ role: 'user', content: 'Review this proposal.' }],
@@ -354,8 +384,9 @@ test('delegates work to a separately selected Solaris Worker model', async () =>
   );
 
   assert.match(result.text, /two risks/);
-  assert.equal(serverRequests.length, 1);
-  assert.match(serverRequests[0].contents[0].parts[0].text, /Identify risks/);
+  assert.equal(serverRequests.length, 0);
+  assert.match(requests[2].messages[0].content, /Identify risks/);
+  assert.equal(requests[2].model, 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free');
   assert.match(requests[0].tools.map((tool) => tool.function.name).join(','), /agent_delegate/);
 });
 
@@ -374,9 +405,9 @@ test('opens public pages through the read-only browser adapter', async () => {
   assert.ok(requests[0].tools.some((tool) => tool.function.name === 'browser_open'));
 });
 
-test('skips the studio pipeline for greetings and classifies new and existing UI projects', async () => {
+test('routes greetings to Solaris AI and classifies new and existing UI projects', async () => {
   const requests = [];
-  const ai = loadNora([], requests);
+  const ai = loadNora([{ text: 'Merhaba!' }], requests);
 
   assert.equal(ai.classifyStudioRequest('Merhaba, nasılsın?'), '');
   assert.equal(ai.classifyStudioRequest('Bana bir web uygulaması oluştur.'), 'create');
@@ -385,12 +416,13 @@ test('skips the studio pipeline for greetings and classifies new and existing UI
 
   const greeting = await ai.askAI([{ role: 'user', content: 'Merhaba' }]);
   assert.ok(greeting.text);
-  assert.equal(requests.length, 0);
+  assert.equal(requests.length, 1);
 });
 
 test('runs the architect and coder stages and returns parsed project files', async () => {
   const requests = [];
   const progress = [];
+  let publishedFiles = [];
   const ai = loadNora([
     { text: '1. index.html içinde erişilebilir görev formu oluştur. 2. CSS dosyasına responsive tasarım ekle.', reason: 'stop' },
     { text: [
@@ -405,17 +437,59 @@ test('runs the architect and coder stages and returns parsed project files', asy
 
   const result = await ai.askAI(
     [{ role: 'user', content: 'Bana bir görev takip web uygulaması oluştur.' }],
-    { onAgentProgress: (event) => progress.push(event) },
+    {
+      onAgentProgress: (event) => progress.push(event),
+      onStudioFiles: (files) => { publishedFiles = files; },
+    },
   );
 
   assert.equal(requests.length, 2);
-  assert.match(requests[0].messages[0].content, /NORA Mimarısın/);
-  assert.match(requests[1].messages[0].content, /NORA Geliştirici\/Kodlayıcı ajanısın/);
+  assert.match(requests[0].messages[0].content, /Solaris AI Mimarısın/);
+  assert.match(requests[1].messages[0].content, /Solaris AI Geliştirici\/Kodlayıcı ajanısın/);
   assert.deepEqual(Array.from(result.files, (file) => file.path), ['index.html', 'css/style.css', 'js/app.js']);
+  assert.deepEqual(Array.from(publishedFiles, (file) => file.path), ['index.html', 'css/style.css', 'js/app.js']);
   assert.equal(result.replaceProject, true);
   assert.match(result.text, /Projeyi oluşturdum/);
-  assert.ok(progress.some((event) => event.message?.startsWith('NORA Mimar:')));
-  assert.ok(progress.some((event) => event.message?.startsWith('NORA Geliştirici:')));
+  assert.ok(progress.some((event) => event.message?.startsWith('Solaris AI Mimar:')));
+  assert.ok(progress.some((event) => event.message?.startsWith('Solaris AI Geliştirici:')));
+  assert.ok(progress.some((event) => event.step === 'architecture' && event.status === 'completed'));
+  assert.ok(progress.some((event) => event.step === 'coding' && event.status === 'completed'));
+});
+
+test('parses standard HTML, CSS, and JavaScript fences into VFS files', () => {
+  const ai = loadNora([], []);
+  const files = ai.parseStudioOutput([
+    '```html',
+    '<main>App</main>',
+    '```',
+    '```css',
+    'main { color: red; }',
+    '```',
+    '```javascript',
+    'document.body.dataset.ready = "yes";',
+    '```',
+  ].join('\n'));
+
+  assert.deepEqual(Array.from(files, (file) => file.path), ['index.html', 'css/style.css', 'js/app.js']);
+  assert.match(files[2].content, /dataset.ready/);
+});
+
+test('uses a bounded single-stage fallback when the architect stage times out', async () => {
+  const requests = [];
+  const ai = loadNora([
+    { text: 'slow planner response', delay: 30, reason: 'stop' },
+    { text: '```html\n<main>Quick app</main>\n```', reason: 'stop' },
+  ], requests);
+  const progress = [];
+  const result = await ai.askAI(
+    [{ role: 'user', content: 'Bana bir web uygulaması oluştur.' }],
+    { studioStageTimeoutMs: 5, onAgentProgress: (event) => progress.push(event) },
+  );
+
+  assert.equal(requests.length, 2);
+  assert.deepEqual(Array.from(result.files, (file) => file.path), ['index.html']);
+  assert.match(result.files[0].content, /Quick app/);
+  assert.ok(progress.some((event) => event.step === 'fallback' && event.status === 'completed'));
 });
 
 test('includes existing project files in both stages and rejects unsafe file paths', async () => {

@@ -10,10 +10,10 @@
   let initialized = false;
 
   function normalizePath(path) {
-    if (typeof window.SolarisNoraAI?.normalizeProjectPath !== 'function') {
+    if (typeof window.SolarisAI?.normalizeProjectPath !== 'function') {
       throw new TypeError('Proje dosyası doğrulayıcısı yüklenemedi.');
     }
-    return window.SolarisNoraAI.normalizeProjectPath(path);
+    return window.SolarisAI.normalizeProjectPath(path);
   }
 
   function getFilesSnapshot() {
@@ -142,7 +142,7 @@
       throw new TypeError('Canlı önizleme motoru yüklenemedi.');
     }
     const htmlPath = rootHtmlPath();
-    const html = htmlPath ? files.get(htmlPath) : '<!doctype html><html><head><meta charset="utf-8"><title>NORA Projesi</title></head><body><main id="app"></main></body></html>';
+    const html = htmlPath ? files.get(htmlPath) : '<!doctype html><html><head><meta charset="utf-8"><title>Solaris AI Projesi</title></head><body><main id="app"></main></body></html>';
     const css = orderedAssets('.css', html).join('\n\n');
     const js = orderedAssets('.js', html).join('\n\n');
     return liveView.buildProjectDocument(removeLocalAssetReferences(html), css, js);
@@ -154,7 +154,9 @@
     if (typeof liveView?.renderDocument !== 'function') throw new Error('Canlı önizleme motoru yüklenemedi.');
     const documentText = buildProjectDocument();
     const source = [...files].map(([path, content]) => `---FILE: ${path}---\n${content}`).join('\n\n');
-    return liveView.renderDocument(documentText, source);
+    const rendered = liveView.renderDocument(documentText, source);
+    if (rendered) liveView.progress?.({ type: 'studio-step', step: 'preview', status: 'completed', message: 'Canlı önizleme derlendi ve açıldı.' });
+    return rendered;
   }
 
   function applyFiles(projectFiles, { replace = false } = {}) {
@@ -252,7 +254,7 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'nora-project.zip';
+    link.download = 'solaris-project.zip';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showStatus('Proje ZIP dosyası indirildi.');

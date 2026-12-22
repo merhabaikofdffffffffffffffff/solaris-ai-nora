@@ -282,6 +282,75 @@ async function handleGenerate(request, env) {
     return send(error.status || 502, { error: { message: error.message || 'Yerel AI yanıt veremedi.' } });
   }
 }
+async function openRouterError(upstream) {
+  const data = await upstream.json().catch(() => ({}));
+  const retryAfter = upstream.headers.get('Retry-After');
+  const headers = retryAfter ? { 'Retry-After': retryAfter } : {};
+  return send(upstream.status, { error: { message: data?.error?.message || `OpenRouter isteği başarısız (${upstream.status}).` } }, headers);
+}
+function openRouterStream(upstream) {
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: {
+      'Content-Type': upstream.headers.get('Content-Type') || 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+async function openRouterJson(upstream) {
+  const data = await upstream.json().catch(() => null);
+  return data ? send(200, data) : send(502, { error: { message: 'OpenRouter geçerli JSON yanıtı döndürmedi.' } });
+}
+function openRouterResponse(upstream, payload) {
+  if (!upstream.ok) return openRouterError(upstream);
+  if (payload.stream && upstream.body) return openRouterStream(upstream);
+  return openRouterJson(upstream);
+}
+async function handleSolarisChat(request, env) {
+  if (request.method !== 'POST') return send(405, { error: { message: 'Bu uç nokta yalnızca POST kabul eder.' } }, { Allow: 'POST' });
+  const user = await requireUser(request, env);
+  if (user instanceof Response) return user;
+  const blocked = accessError(request);
+  if (blocked) return blocked;
+  if (!String(env.OPENROUTER_API_KEY || '').trim()) {
+    return send(503, { error: { message: 'OPENROUTER_API_KEY Cloudflare ortam değişkeninde yapılandırılmamış.' } });
+  }
+  let payload;
+  try {
+    payload = await readJson(request);
+  } catch (error) {
+    return send(error.status || 400, { error: { message: error.message } });
+  }
+  if (!Array.isArray(payload?.messages) || !payload.messages.length) {
+    return send(400, { error: { message: 'Geçerli sohbet mesajları gerekli.' } });
+  }
+  resetDaily();
+  if (dailyCount >= DAILY_MAX_REQUESTS) return send(429, { error: { message: 'Günlük AI kullanım sınırına ulaşıldı.' } });
+  dailyCount += 1;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
+  try {
+    const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': new URL(request.url).origin,
+        'X-Title': 'Solaris AI',
+      },
+      body: JSON.stringify({ ...payload, model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free' }),
+      signal: controller.signal,
+    });
+    return openRouterResponse(upstream, payload);
+  } catch (error) {
+    if (error?.name === 'AbortError') return send(504, { error: { message: 'OpenRouter isteği zaman aşımına uğradı.' } });
+    return send(502, { error: { message: 'OpenRouter sağlayıcısına ulaşılamadı.' } });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const GAME_SYSTEM='Sen tarayıcıda oynanabilir mini oyunlar tasarlayan bir oyun tasarımcısısın. Yalnızca geçerli JSON nesnesi döndür. Şema: {"genre":"korku|macera|yaris|hayatta-kalma|bulmaca","title":"kısa Türkçe ad","goal":"oyuncunun net amacı","difficulty":1,"mechanic":"maze|runner|lanes","world":"sahne adı","player":"oyuncu","itemLabel":"toplanacak şey","hazardLabel":"tehlike","target":3,"speed":4,"colors":{"background":"#112233","ground":"#223344","wall":"#334455","player":"#ffffff","item":"#ffee00","hazard":"#ff3355","accent":"#00ccff"},"map":["16 karakterli 9 satır"],"events":[{"type":"item|hazard","distance":1,"lane":0}]}. Maze için 16x9 haritada # . S E C H kullan. Runner ve lanes için 8-14 olay üret.';
 async function handleGame(request, env) {
   if (request.method !== 'POST') return send(405, { error: 'Bu uç nokta yalnızca POST kabul eder.' }, { Allow: 'POST' });
@@ -500,6 +569,7 @@ const routes = [
     handler: () => send(503, { error: 'E2B çalıştırma devre dışı: mevcut SDK Cloudflare Worker ile uyumlu değil.' }),
   },
   { path: '/api/generate', handler: (request, env) => handleGenerate(request, env) },
+  { path: '/api/solaris/chat', handler: (request, env) => handleSolarisChat(request, env) },
   { path: '/api/game-generate', handler: (request, env) => handleGame(request, env) },
   { path: '/api/image-edit', handler: (request, env) => handleImageEdit(request, env) },
 ];

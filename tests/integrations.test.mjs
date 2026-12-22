@@ -15,6 +15,57 @@ function authenticatedEnv(extra = {}) {
   return { DB: { prepare() { return statement; } }, ...extra };
 }
 
+test('Solaris AI proxy pins the Nemotron model and keeps the OpenRouter key server-side', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamUrl;
+  let upstreamInit;
+  globalThis.fetch = async (url, init) => {
+    upstreamUrl = url;
+    upstreamInit = init;
+    return new Response('data: {"choices":[{"delta":{"content":"Merhaba"}}]}\n\ndata: [DONE]\n\n', {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://solaris.example/api/solaris/chat', {
+      method: 'POST',
+      headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.220', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'client-selected-model', stream: true, messages: [{ role: 'user', content: 'Selam' }] }),
+    }), authenticatedEnv({ OPENROUTER_API_KEY: 'test-secret' }));
+
+    assert.equal(response.status, 200);
+    assert.equal(upstreamUrl, 'https://openrouter.ai/api/v1/chat/completions');
+    assert.equal(upstreamInit.headers.Authorization, 'Bearer test-secret');
+    assert.equal(JSON.parse(upstreamInit.body).model, 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free');
+    assert.equal(JSON.parse(upstreamInit.body).stream, true);
+    assert.equal(response.headers.get('Content-Type'), 'text/event-stream');
+    assert.match(await response.text(), /Merhaba/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Solaris AI proxy preserves OpenRouter 429 and Retry-After', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: 'Rate limit exceeded' } }), {
+    status: 429,
+    headers: { 'Content-Type': 'application/json', 'Retry-After': '37' },
+  });
+  try {
+    const response = await worker.fetch(new Request('https://solaris.example/api/solaris/chat', {
+      method: 'POST',
+      headers: { Cookie: 'solaris_session=fake', 'CF-Connecting-IP': '198.51.100.221', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'Selam' }] }),
+    }), authenticatedEnv({ OPENROUTER_API_KEY: 'test-secret' }));
+
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get('Retry-After'), '37');
+    assert.match((await response.json()).error.message, /Rate limit/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('Workers AI receives the updated temperature and repetition penalties', async () => {
   let generationOptions;
   const env = authenticatedEnv({

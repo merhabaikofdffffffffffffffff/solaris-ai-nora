@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function loadLiveView(document = { readyState: 'loading', addEventListener() {} }) {
+function loadLiveView(document = { readyState: 'loading', addEventListener() {} }, extras = {}) {
   const window = {};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/live-view.js'), 'utf8'), { window, document });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/live-view.js'), 'utf8'), { window, document, ...extras });
   return window.SolarisLiveView;
 }
 
@@ -212,6 +212,49 @@ test('keeps the preview iframe sandboxed without same-origin permission', () => 
   const source = fs.readFileSync(path.join(__dirname, '../assets/live-view.js'), 'utf8');
   assert.match(source, /sandbox="allow-scripts"/);
   assert.doesNotMatch(source, /sandbox="[^"]*allow-same-origin/);
+});
+
+test('tracks elapsed time and ordered agent steps until completion', () => {
+  const timer = { textContent: '' };
+  const log = {
+    children: [],
+    append(item) { this.children.push(item); },
+    set textContent(value) { this.children = []; this.text = value; },
+    get textContent() { return this.text || ''; },
+  };
+  const status = { textContent: '' };
+  const selectors = {
+    '#live-timer': timer,
+    '#live-action-log': log,
+    '#live-status-text': status,
+  };
+  const document = {
+    readyState: 'loading',
+    addEventListener() {},
+    createElement: () => ({ dataset: {}, textContent: '' }),
+    querySelector: (selector) => selectors[selector] || null,
+  };
+  const liveView = loadLiveView(document, {
+    setInterval: () => 1,
+    clearInterval() {},
+  });
+
+  liveView.start('Create a page');
+  liveView.progress({ type: 'studio-step', step: 'architecture', status: 'completed', message: 'Teknik mimari ve dosya planı çıkarıldı.' });
+  liveView.progress({ type: 'studio-step', step: 'coding', status: 'running', message: 'Kodlar yazılıyor (NORA Geliştirici)...' });
+  liveView.finish('Projeyi oluşturdum.');
+
+  assert.match(timer.textContent, /^✅ \d+\.\d saniyede tamamlandı$/);
+  assert.equal(log.children.length, 3);
+  assert.match(log.children[1].textContent, /^✓ Teknik mimari/);
+  assert.match(log.children[2].textContent, /^✓ Kodlar yazılıyor/);
+});
+
+test('removes the WebContainer loader and ensure calls from both chat entry points', () => {
+  for (const file of ['../index.html', '../ai-studio.html']) {
+    const source = fs.readFileSync(path.join(__dirname, file), 'utf8');
+    assert.doesNotMatch(source, /browser-runtime\.bundle\.js|SolarisBrowserRuntime\.ensure|Tarayıcı içi Node\.js hazırlanıyor/);
+  }
 });
 
 test('NORA system instructions request complete UI implementations in a single HTML block', () => {

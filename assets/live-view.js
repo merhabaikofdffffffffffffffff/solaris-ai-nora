@@ -238,12 +238,12 @@
     const panel = document.createElement('aside');
     panel.className = 'live-view-panel';
     panel.id = 'live-view-panel';
-    panel.setAttribute('aria-label', "NORA'nın Canlı Çalışma Alanı");
+    panel.setAttribute('aria-label', "Solaris AI'nın Canlı Çalışma Alanı");
     panel.innerHTML = `
       <header class="live-window-header">
         <div class="live-window-title">
           <span class="live-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <strong>NORA'nın Bilgisayarı</strong>
+          <strong>Solaris AI'nın Bilgisayarı</strong>
           <button class="icon-btn live-close" id="live-view-close" type="button" aria-label="Live View'ı kapat">×</button>
         </div>
         <div class="live-browser-toolbar">
@@ -259,12 +259,12 @@
         </div>
       </header>
       <div class="live-status-bar" role="status" aria-live="polite">
-        <i class="live-status-indicator" aria-hidden="true"></i><span id="live-status-text">Hazır — NORA'nın çalışma alanı</span>
+        <i class="live-status-indicator" aria-hidden="true"></i><div class="live-status-details"><div class="live-status-summary"><span id="live-status-text">Hazır — Solaris AI'nın çalışma alanı</span><strong id="live-timer">⏱️ 0.0 sn</strong></div><ol id="live-action-log" class="live-action-log" aria-label="Canlı işlem adımları"></ol></div>
       </div>
       <div class="live-view-content">
         <section class="live-pane" id="live-preview-pane" role="tabpanel" aria-labelledby="live-preview-tab">
-          <div class="live-preview-empty" id="live-preview-empty"><span aria-hidden="true">◫</span><strong>Canlı önizleme burada görünecek</strong><small>NORA HTML arayüzü oluşturduğunda güvenli alanda çalıştırılır.</small></div>
-          <iframe id="live-preview-frame" title="NORA tarafından oluşturulan canlı önizleme" sandbox="allow-scripts" hidden></iframe>
+          <div class="live-preview-empty" id="live-preview-empty"><span aria-hidden="true">◫</span><strong>Canlı önizleme burada görünecek</strong><small>Solaris AI HTML arayüzü oluşturduğunda güvenli alanda çalıştırılır.</small></div>
+          <iframe id="live-preview-frame" title="Solaris AI tarafından oluşturulan canlı önizleme" sandbox="allow-scripts" hidden></iframe>
         </section>
         <section class="live-pane live-code-pane" id="live-code-pane" role="tabpanel" aria-labelledby="live-code-tab" hidden>
           <aside class="live-file-sidebar">
@@ -402,12 +402,51 @@
     const plan = document.querySelector('#live-plan');
     const events = document.querySelector('#live-events');
     const state = document.querySelector('#live-activity-state');
-    if (!goal || !plan || !events || !state || !activeActivity) return;
-    goal.textContent = activeActivity.goal;
-    goal.hidden = !activeActivity.goal;
-    renderPlan(plan);
-    renderEvents(events);
-    state.textContent = activityStateLabel(activeActivity);
+    if (!activeActivity) return;
+    if (goal) {
+      goal.textContent = activeActivity.goal;
+      goal.hidden = !activeActivity.goal;
+    }
+    if (plan) renderPlan(plan);
+    if (events) renderEvents(events);
+    if (state) state.textContent = activityStateLabel(activeActivity);
+    renderActionLog();
+    renderTimer();
+  }
+
+  function renderActionLog() {
+    const list = document.querySelector('#live-action-log');
+    if (!list || !activeActivity) return;
+    list.textContent = '';
+    for (const step of activeActivity.actionLog) {
+      const item = document.createElement('li');
+      item.dataset.status = step.status;
+      const marker = step.status === 'completed' ? '✓' : step.status === 'error' ? '✕' : '…';
+      item.textContent = `${marker} ${step.message}`;
+      list.append(item);
+    }
+  }
+
+  function renderTimer() {
+    const timer = document.querySelector('#live-timer');
+    if (!timer || !activeActivity) return;
+    const elapsed = Math.max(0, (activeActivity.endedAt || Date.now()) - activeActivity.startedAt) / 1000;
+    timer.textContent = activeActivity.running
+      ? `⏱️ ${elapsed.toFixed(1)} sn`
+      : `${activeActivity.failed ? '❌' : '✅'} ${elapsed.toFixed(1)} saniyede ${activeActivity.failed ? 'durdu' : 'tamamlandı'}`;
+  }
+
+  function updateStudioStep(event) {
+    const current = activeActivity.actionLog.find((step) => step.step === event.step);
+    const step = {
+      step: String(event.step || ''),
+      status: String(event.status || 'running'),
+      message: String(event.message || ''),
+    };
+    if (current) Object.assign(current, step);
+    else activeActivity.actionLog.push(step);
+    if (step.message) setStatus(step.message);
+    renderActivity();
   }
 
   function updatePlan(event) {
@@ -415,7 +454,7 @@
     activeActivity.steps = Array.isArray(event.steps)
       ? event.steps.map((step) => ({ title: String(step.title || ''), status: String(step.status || 'pending'), note: String(step.note || '') }))
       : [];
-    setStatus('NORA görev planını güncelliyor...');
+    setStatus('Solaris AI görev planını güncelliyor...');
     renderActivity();
   }
 
@@ -437,7 +476,7 @@
   function progress(event) {
     if (!activeActivity || !event || typeof event !== 'object') return;
     if (event.type === 'status') {
-      setStatus(event.message || event.status || 'NORA çalışıyor...');
+      setStatus(event.message || event.status || 'Solaris AI çalışıyor...');
       return;
     }
     if (event.type === 'draft') {
@@ -450,10 +489,23 @@
       return;
     }
     if (event.type === 'tool') updateToolEvent(event);
+    if (event.type === 'studio-step') updateStudioStep(event);
   }
 
   function start(goal) {
-    activeActivity = { goal: String(goal || ''), steps: [], events: [], running: true, failed: false };
+    if (activeActivity?.timer) clearInterval(activeActivity.timer);
+    activeActivity = {
+      goal: String(goal || ''),
+      steps: [],
+      events: [],
+      actionLog: [{ step: 'analysis', status: 'running', message: 'İstek analiz ediliyor (Solaris AI Mimar)...' }],
+      startedAt: Date.now(),
+      endedAt: 0,
+      timer: null,
+      running: true,
+      failed: false,
+    };
+    if (typeof setInterval === 'function') activeActivity.timer = setInterval(renderTimer, 100);
     const state = document.querySelector('#live-activity-state');
     if (state) state.textContent = 'Canlı';
     setStatus('İstek analiz ediliyor...');
@@ -461,7 +513,15 @@
   }
 
   function finish(answer) {
-    if (activeActivity) activeActivity.running = false;
+    if (activeActivity) {
+      activeActivity.running = false;
+      activeActivity.endedAt = Date.now();
+      if (activeActivity.timer) clearInterval(activeActivity.timer);
+      activeActivity.timer = null;
+      for (const step of activeActivity.actionLog) {
+        if (step.status === 'running') step.status = 'completed';
+      }
+    }
     const preview = extractPreview(answer);
     if (!renderPreview(preview)) setStatus('Görev tamamlandı.');
     renderActivity();
@@ -471,6 +531,10 @@
     if (activeActivity) {
       activeActivity.running = false;
       activeActivity.failed = true;
+      activeActivity.endedAt = Date.now();
+      if (activeActivity.timer) clearInterval(activeActivity.timer);
+      activeActivity.timer = null;
+      activeActivity.actionLog.push({ step: 'error', status: 'error', message: message || 'Görev tamamlanamadı.' });
     }
     setStatus(message || 'Görev tamamlanamadı.', true);
     renderActivity();
