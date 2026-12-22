@@ -31,10 +31,17 @@ async function currentUser(request, env) {
   const token = cookieToken(request);
   if (!token || !env.DB) return null;
   const hash = await digest(token);
-  const row = await env.DB.prepare('SELECT users.id, users.email, users.username FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=?1 AND sessions.expires_at>?2')
-    .bind(hash, Date.now())
-    .first();
-  return row || null;
+  try {
+    const row = await env.DB.prepare('SELECT users.id, users.email, users.username FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=?1 AND sessions.expires_at>?2')
+      .bind(hash, Date.now())
+      .first();
+    return row || null;
+  } catch {
+    const row = await env.DB.prepare('SELECT users.id, users.email FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=?1 AND sessions.expires_at>?2')
+      .bind(hash, Date.now())
+      .first();
+    return row ? { ...row, username: null } : null;
+  }
 }
 function sessionCookie(token) { return `solaris_session=${token}; Path=/; Max-Age=${SESSION_DAYS*86400}; HttpOnly; Secure; SameSite=Lax`; }
 function clearSessionCookie() { return 'solaris_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'; }

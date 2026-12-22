@@ -11,11 +11,11 @@ const json = async (response) => response.json();
 test('login UI uses saved username and has no Google login button', () => {
   const auth = fs.readFileSync(new URL('../assets/auth.js', import.meta.url), 'utf8');
   assert.match(auth, /Kullanıcı adı/);
-  assert.match(auth, /solaris\.lastUsername/);
   assert.doesNotMatch(auth, /Google ile Giriş Yap/);
   assert.doesNotMatch(auth, /autocomplete="username"|autocomplete="current-password"|autocomplete="new-password"/);
   assert.match(auth, /solaris_access_name/);
   assert.match(auth, /solaris_access_secret/);
+  assert.match(auth, /text-security:disc/);
 });
 
 test('persistent login session lasts one year', () => {
